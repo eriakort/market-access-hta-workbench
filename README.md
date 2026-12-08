@@ -25,6 +25,10 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+## Design
+
+The interface follows the redesign canvas (grouped sidebar, page headers, cards, KPI tiles, status colours). The theme lives in `.streamlit/config.toml` (colours, Inter and Space Grotesk fonts) and one CSS block at the top of `app.py`; small helpers (`page_header`, `section_title`, `tile_html`, `style_status`) keep pages consistent. Styling never changes a calculation: a regression check compares every metric and table before and after design changes.
+
 ## Policy data
 
 Market status and thresholds live in `data/hta_markets.csv` and `data/thresholds.csv`, and the JCA facts in `data/jca_facts.csv` — not in the code. Every row has:

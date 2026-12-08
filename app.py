@@ -13,83 +13,168 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+# ---------- Design tokens & shared components ----------
+# Colours and type follow the "Design system" board of the redesign canvas.
+# Layout and styling only: no calculation depends on anything in this block.
+INK, MUTED, BORDER, TEAL, TEAL_SOFT = "#0F172A", "#5B6576", "#E3E7ED", "#0F766E", "#E6F2F1"
+TONES = {  # text colour, fill colour — pairs pass WCAG AA (≥4.5:1)
+    "positive": ("#166534", "#E8F5EC"),
+    "caution": ("#8A4A0B", "#FDF3E7"),
+    "negative": ("#991B1B", "#FDECEC"),
+    "info": ("#1E40AF", "#EAF0FD"),
+    "neutral": ("#334155", "#F1F4F7"),
+}
+
 st.markdown("""
 <style>
-    /* Modern clean theme */
-    .stApp {
-        background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
-    }
-    .main-header {
-        background: linear-gradient(90deg, #0f172a 0%, #1e3a8a 50%, #0e7490 100%);
-        padding: 1.8rem 2rem;
-        border-radius: 16px;
-        color: white;
-        margin-bottom: 1.5rem;
-        box-shadow: 0 10px 25px -5px rgba(0,0,0,0.15);
-    }
-    .main-header h1 {
-        margin: 0;
-        font-size: 2.1rem;
-        font-weight: 700;
-    }
-    .main-header p {
-        margin: 0.4rem 0 0 0;
-        opacity: 0.9;
-        font-size: 1.05rem;
-    }
-    .card {
-        background: white;
-        border-radius: 12px;
-        padding: 1.25rem 1.5rem;
-        margin-bottom: 1rem;
-        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.07), 0 2px 4px -1px rgba(0,0,0,0.04);
-        border: 1px solid #e2e8f0;
-    }
-    .mission-card {
-        background: white;
-        border-left: 5px solid #0e7490;
-        border-radius: 10px;
-        padding: 1rem 1.25rem;
-        margin-bottom: 0.8rem;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-    }
-    .stSidebar {
-        background-color: #0f172a;
-    }
-    .stSidebar .stRadio label {
-        color: #e2e8f0 !important;
-    }
-    div[data-testid="stMetricValue"] {
-        font-size: 1.6rem;
-        color: #0e7490;
-    }
-    .stButton>button {
-        border-radius: 8px;
-        background: linear-gradient(90deg, #0e7490, #0891b2);
-        color: white;
-        border: none;
-        font-weight: 600;
-    }
-    .stButton>button:hover {
-        background: linear-gradient(90deg, #0f766e, #0e7490);
-    }
-    h2, h3 {
-        color: #0f172a;
-    }
-    .stDataFrame {
-        border-radius: 10px;
-        overflow: hidden;
-    }
+.stApp { background: #F6F7F9; }
+[data-testid="stHeader"] { background: transparent; }
+.block-container { max-width: 1180px; padding-top: 2.2rem; padding-bottom: 4rem; }
+h1, h2, h3 { color: #0F172A; letter-spacing: -0.01em; }
+
+/* Sidebar: white panel, radio styled as grouped navigation */
+[data-testid="stSidebar"] { border-right: 1px solid #E3E7ED; }
+.ma-brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 14px; }
+.ma-brand-mark { width: 34px; height: 34px; border-radius: 9px; background: #0F766E; display: flex;
+  align-items: center; justify-content: center; flex-shrink: 0; }
+.ma-brand-name { font-weight: 600; font-size: 15px; line-height: 1.2; color: #0F172A; }
+.ma-brand-sub { font-size: 12px; color: #5B6576; }
+/* Works with both radio markups: Streamlit >=1.66 wraps each option in a div,
+   older versions put the <label> directly in the group. */
+[data-testid="stSidebar"] [role="radiogroup"] { gap: 2px; width: 100%; align-items: stretch; }
+[data-testid="stSidebar"] [role="radiogroup"] > * { position: relative; width: 100%; margin: 0; border-radius: 8px; }
+[data-testid="stSidebar"] [role="radiogroup"] label { width: 100%; margin: 0; padding: 7px 10px; min-height: 36px;
+  box-sizing: border-box; align-items: center; border-radius: 8px; cursor: pointer; }
+[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div > div:first-child,
+[data-testid="stSidebar"] label[data-baseweb="radio"] > div:first-child { display: none; }
+[data-testid="stSidebar"] [role="radiogroup"] label p { font-size: 14px; font-weight: 500; color: #334155; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:hover { background: #F1F4F7; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:has(input:checked) { background: #E6F2F1; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:has(input:checked) p { color: #0F5F58; font-weight: 600; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(1),
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(3),
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(8),
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(9) { margin-top: 28px; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(1)::before,
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(3)::before,
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(8)::before,
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(9)::before {
+  position: absolute; top: -21px; left: 10px; font-size: 11px; font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase; color: #5B6576; pointer-events: none; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(1)::before { content: "Learn"; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(3)::before { content: "Analyse"; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(8)::before { content: "Europe"; }
+[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child(9)::before { content: "Practise"; }
+[data-testid="stSidebar"] [data-testid="stRadio"], [data-testid="stSidebar"] [data-testid="stRadio"] > div { width: 100%; }
+[data-testid="stSidebar"] [data-testid="stElementContainer"]:has([data-testid="stRadio"]) { width: 100% !important; }
+.ma-side-note { font-size: 12px; color: #5B6576; line-height: 1.45; padding: 0 4px; }
+
+/* Page header */
+.ma-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #0F766E; }
+.stMarkdown h1.ma-title, h1.ma-title { font-size: 32px !important; font-weight: 600; line-height: 1.15 !important;
+  margin: 8px 0 8px !important; padding: 0 !important; color: #0F172A; }
+.stMarkdown h1.ma-title.ma-hero, h1.ma-title.ma-hero { font-size: 40px !important; line-height: 1.12 !important; }
+.ma-lead { font-size: 15px; line-height: 1.6; color: #475467; max-width: 720px; margin: 0; }
+.ma-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px;
+  margin-bottom: 22px; }
+.ma-chip { font-size: 13px; font-weight: 500; color: #334155; background: #FFFFFF; border: 1px solid #E3E7ED;
+  border-radius: 999px; padding: 6px 12px; white-space: nowrap; }
+
+/* Cards, KPI tiles, pills, section titles, step badges */
+[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"]) { background: #FFFFFF; }
+div[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 12px; border-color: #E3E7ED; }
+[data-testid="stMetric"] { background: #FFFFFF; border: 1px solid #E3E7ED; border-radius: 12px; padding: 14px 18px; }
+[data-testid="stMetricLabel"] p { font-size: 13px; color: #5B6576; }
+[data-testid="stMetricValue"] { font-size: 24px; font-weight: 600; color: #0F172A; font-variant-numeric: tabular-nums; }
+[data-testid="stMetricValue"] > div, [data-testid="stMetricLabel"] div, [data-testid="stMetricLabel"] p {
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+.ma-tile { background: #FFFFFF; border: 1px solid #E3E7ED; border-radius: 12px; padding: 16px 18px; height: 100%;
+  display: flex; flex-direction: column; gap: 4px; box-sizing: border-box; }
+.ma-tile-label { font-size: 13px; color: #5B6576; }
+.ma-tile-value { font-size: 28px; font-weight: 600; color: #0F172A; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.ma-tile-note { font-size: 12px; color: #5B6576; }
+.ma-pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 10px; margin: 0 6px 4px 0; }
+.ma-section { display: flex; align-items: center; gap: 10px; margin: 4px 0 2px; }
+.ma-section-note-row { font-size: 12px; color: #5B6576; margin: 0 0 10px 34px; }
+.ma-step { width: 24px; height: 24px; border-radius: 12px; background: #0F766E; color: #FFFFFF; font-size: 12px;
+  font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ma-section-title { font-size: 17px; font-weight: 600; color: #0F172A; }
+.ma-section-note { font-size: 12px; color: #5B6576; }
+.ma-card-num { width: 28px; height: 28px; border-radius: 8px; background: #E6F2F1; color: #0F5F58; font-weight: 600;
+  font-size: 13px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+.ma-card-title { font-weight: 600; font-size: 16px; color: #0F172A; margin-bottom: 4px; }
+.ma-card-body { font-size: 14px; line-height: 1.5; color: #475467; min-height: 42px; }
+
+/* Buttons: flat teal primary, white secondary */
+.stButton > button { border-radius: 10px; font-weight: 600; min-height: 42px; }
+.stButton > button[kind="secondary"] { background: #FFFFFF; border: 1px solid #D5DCE3; color: #0F172A; }
+.stButton > button[kind="secondary"]:hover { border-color: #0F766E; color: #0F766E; }
+
+/* Tabs, tables, alerts */
+.stTabs [data-baseweb="tab-list"] { gap: 4px; border-bottom: 1px solid #E3E7ED; }
+.stTabs [data-baseweb="tab"] { min-height: 44px; font-weight: 500; }
+[data-testid="stDataFrame"], [data-testid="stTable"] { border: 1px solid #E3E7ED; border-radius: 12px; overflow: hidden; background: #FFFFFF; }
+[data-testid="stAlert"] { border-radius: 10px; }
+[data-testid="stExpander"] details { border-radius: 10px; border-color: #E3E7ED; background: #FFFFFF; }
 </style>
 """, unsafe_allow_html=True)
 
-# ---------- Header ----------
-st.markdown("""
-<div class="main-header">
-    <h1>💊 Market Access & HTA Strategy Workbench</h1>
-    <p>Professional learning tool for HEOR & Market Access — Tirzepatide case across 9 markets</p>
-</div>
-""", unsafe_allow_html=True)
+
+def page_header(eyebrow, title, lead, chip=None, hero=False):
+    """Eyebrow, title and one-line purpose, as on every board of the redesign."""
+    chip_html = f'<span class="ma-chip">{chip}</span>' if chip else ""
+    cls = "ma-title ma-hero" if hero else "ma-title"
+    st.markdown(
+        f'<div class="ma-header"><div><div class="ma-eyebrow">{eyebrow}</div>'
+        f'<h1 class="{cls}">{title}</h1><p class="ma-lead">{lead}</p></div>{chip_html}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def section_title(step, title, note=""):
+    """Numbered section heading (the round teal step badge)."""
+    note_html = f'<div class="ma-section-note-row">{note}</div>' if note else '<div style="height:8px"></div>'
+    badge = f'<span class="ma-step">{step}</span>' if step else ""
+    st.markdown(f'<div class="ma-section">{badge}<span class="ma-section-title">{title}</span></div>{note_html}',
+                unsafe_allow_html=True)
+
+
+def pill_html(text, tone="neutral"):
+    fg, bg = TONES[tone]
+    return f'<span class="ma-pill" style="color:{fg};background:{bg}">{text}</span>'
+
+
+def tile_html(label, value, note="", tone=None):
+    """A KPI tile drawn in HTML (for values that are not st.metric outputs)."""
+    border = f"border-color:{TONE_BORDERS[tone]};" if tone else ""
+    colour = f"color:{TONES[tone][0]};" if tone else ""
+    return (f'<div class="ma-tile" style="{border}"><span class="ma-tile-label">{label}</span>'
+            f'<span class="ma-tile-value" style="{colour}">{value}</span>'
+            f'<span class="ma-tile-note">{note}</span></div>')
+
+
+TONE_BORDERS = {"positive": "#CDE7D5", "caution": "#F3D9B5", "negative": "#F3C4C4", "info": "#C9D6F5",
+                "neutral": "#E3E7ED"}
+
+STATUS_TONES = {
+    "Likely cost-effective": "positive", "Direct evidence": "positive", "Direct, post-hoc subgroup": "positive",
+    "Borderline / other factors matter": "caution", "Indirect comparison needed": "info",
+    "Indirect + post-hoc subgroup": "info", "Likely above threshold": "negative", "Evidence gap": "negative",
+}
+
+
+def style_status(df, column):
+    """Colour a status column like the design's pills; values are unchanged."""
+    def css(v):
+        tone = STATUS_TONES.get(v)
+        if not tone:
+            return ""
+        fg, bg = TONES[tone]
+        return f"color: {fg}; background-color: {bg}; font-weight: 600"
+    if column not in df.columns:
+        return df
+    return df.style.map(css, subset=[column])
+
 
 # ---------- Data (unchanged) ----------
 COUNTRIES = [
@@ -441,214 +526,283 @@ def load_jca_facts(path_str, mtime_ns):
 _JCA_PATH = DATA_DIR / "jca_facts.csv"
 JCA_FACTS = load_jca_facts(str(_JCA_PATH), _JCA_PATH.stat().st_mtime_ns)
 
-# ---------- Sidebar ----------
-with st.sidebar:
-    st.markdown("### 🧭 Navigation")
-    module = st.radio(
-        "Select Module",
-        [
-            "🏠 Home & Learning Path",
-            "🎯 Missions / Practice Projects",
-            "📋 HTA Comparator (9 Markets)",
-            "💰 Price Threshold & ICER Calculator",
-            "📊 BIM Simulator",
-            "🌍 ERP Cascade Simulator",
-            "🚀 Launch Sequencing Sketch",
-            "🇪🇺 EU JCA & PICO Scoping",
-            "🤖 Payer Objection Simulator"
+# ---------- Practice missions (used by Home and Missions) ----------
+MISSIONS = {
+    "1. Defend a Global Price Corridor (Tirzepatide)": {
+        "type": "Real + Simulated",
+        "goal": "Propose a net price for England that still looks acceptable in Canada, France, and Germany after ERP effects.",
+        "steps": [
+            "Use the HTA Comparator to note eligibility differences.",
+            "Use the ICER Calculator with an assumed 0.6–1.0 QALY gain.",
+            "Run the ERP Cascade starting from your English price.",
+            "Write a 5-bullet justification for the corridor."
         ],
-        label_visibility="collapsed"
+        "public_source": "NICE TA1026, SMC2653, CDA Zepbound recommendation, French reimbursement orders (2026)"
+    },
+    "2. Build a 3-Year BIM for a Restricted Population": {
+        "type": "Realistic Hypothetical",
+        "goal": "Show that a BMI ≥35 + comorbidity restriction keeps Year-1 PMPM under £0.15 in a 1-million-life plan.",
+        "steps": [
+            "Open BIM Simulator.",
+            "Set covered lives = 1,000,000, prevalence ~30%, eligible % = 8–12%.",
+            "Apply 30–40% discount and 10% cost offset.",
+            "Screenshot the PMPM chart and note the sensitivity to uptake."
+        ],
+        "public_source": "Typical English obesity prevalence and NICE funding variation numbers"
+    },
+    "3. Compare Two Launch Sequences": {
+        "type": "Simulated",
+        "goal": "Show why launching in France before Germany can be risky (or advantageous) under ERP.",
+        "steps": [
+            "Use Launch Sequencing Sketch.",
+            "Run ERP twice: once France-first, once Germany-first.",
+            "Quantify the price erosion difference."
+        ],
+        "public_source": "France is referenced by ~19 countries; Germany often among lowest in MFN baskets"
+    },
+    "4. Extract Assumptions from a Real HTA Report": {
+        "type": "Real Public Document",
+        "goal": "Read one public report and list the 5 most important modelling assumptions that drove the decision.",
+        "steps": [
+            "Download NICE TA1026 or SMC Detailed Advice Document or CDA Zepbound final recommendation.",
+            "Identify: comparator, utility values, weight-regain assumption, discount rate, time horizon.",
+            "Note how each affected the ICER or recommendation."
+        ],
+        "public_source": "nice.org.uk, scottishmedicines.org.uk, cda-amc.ca"
+    },
+    "5. Design a Simple Outcomes-Based MEA": {
+        "type": "Made-up but Realistic",
+        "goal": "Propose a stopping rule + price-volume cap that would make a borderline ICER acceptable to NICE/SMC.",
+        "steps": [
+            "Assume base ICER = £38k/QALY.",
+            "Propose: discontinue if <5% weight loss at 6 months (reduces average cost).",
+            "Add a volume cap after 50,000 patients.",
+            "Recalculate approximate effective net price."
+        ],
+        "public_source": "Common in GLP-1 and oncology MEAs (e.g., NICE and SMC practice)"
+    },
+    "6. One-Page Payer Value Brief": {
+        "type": "Portfolio Piece",
+        "goal": "Produce a single-page brief that a non-technical payer director could read in 3 minutes.",
+        "steps": [
+            "Clinical claim (weight loss + comorbidities).",
+            "Economic claim (ICER vs threshold after discount).",
+            "Budget claim (PMPM under restriction).",
+            "Proposed access conditions / MEA.",
+            "Export or copy into a clean 1-pager."
+        ],
+        "public_source": "Standard industry deliverable for launch teams"
+    },
+    "7. Oncology: Defend CAR-T Pricing under Severity Modifier": {
+        "type": "Realistic Hypothetical (Oncology)",
+        "goal": "Show how NICE’s severity modifier (1.2x or 1.7x QALY weight) can bring a high list-price CAR-T below the £35k threshold after discount.",
+        "steps": [
+            "In the ICER Calculator (GBP), assume 4.5 discounted incremental QALYs, £300,000 incremental drug cost at list price and £40,000 other incremental costs.",
+            "Calculate severity from QALY shortfall: general-population QALYs 12, QALYs on current care 1.0. Which weight applies, and was it absolute or proportional shortfall that triggered it?",
+            "Read off the discount needed to reach £35k/QALY with and without the modifier. How much list price does the modifier 'buy'?",
+            "If only some patients are severe, NICE would expect them modelled as a separate subgroup — explain how that changes your pricing strategy.",
+            "Note residual budget-impact risk and propose a payment-by-results scheme."
+        ],
+        "public_source": "NICE severity modifier guidance; public CAR-T appraisals (e.g., Kymriah, Yescarta style cases)"
+    },
+    "8. Oncology: Comparator Choice & Indirect Comparison Challenge": {
+        "type": "Realistic Hypothetical (Oncology)",
+        "goal": "Anticipate a G-BA or HAS challenge on comparator appropriateness for a new PD-1 inhibitor.",
+        "steps": [
+            "Define the appropriate comparator in Germany (best supportive care vs active chemo).",
+            "Draft the key objection a G-BA committee would raise.",
+            "Propose the evidence package (ITC, RWE) you would prepare in advance."
+        ],
+        "public_source": "G-BA AMNOG practice; multiple public oncology appraisals"
+    },
+    "9. Gene Therapy ERP Cascade – High-Price One-Time Treatment": {
+        "type": "Realistic Hypothetical (Gene Therapy)",
+        "goal": "Model the price erosion risk when a $2.1M gene therapy launches first in the US, then Germany, then countries that reference Germany.",
+        "steps": [
+            "Set launch price in US at $2.1M (one-time).",
+            "Run ERP Cascade with Germany, France, Italy, Spain, Canada in the basket.",
+            "Test 'Lowest' vs 'Average of lowest 3' rules.",
+            "Recommend a launch sequence and confidential net-price corridor."
+        ],
+        "public_source": "Public list prices of Zolgensma, Luxturna, and similar one-time gene therapies; ERP practice in Europe"
+    },
+    "10. Gene Therapy: Outcomes-Based Annuity vs Upfront Payment": {
+        "type": "Made-up but Realistic (Gene Therapy)",
+        "goal": "Design a 5-year outcomes-based annuity that keeps the effective annual cost acceptable while protecting manufacturer revenue.",
+        "steps": [
+            "Assume $2.0M list price, 80% 5-year response rate.",
+            "Propose payments of $400k/year contingent on continued response.",
+            "Calculate payer Year-1 cash outlay vs manufacturer expected revenue.",
+            "Note residual risk if response rates are lower in real world."
+        ],
+        "public_source": "Real MEAs used for Zolgensma and other gene therapies in several European markets"
+    },
+    "11. EU JCA: Anticipate the PICOs Before They Find You": {
+        "type": "Simulated (EU HTA Regulation)",
+        "goal": "Predict the PICO scope for a new oncology medicine and show which questions your evidence can answer — before the 100-day dossier clock starts.",
+        "steps": [
+            "Open EU JCA & PICO Scoping and read 'JCA in brief' — especially what happened in the first JCA.",
+            "In the simulator, keep the default requests and note how 12 requests became fewer PICOs. Which requests merged, and which almost merged but didn't?",
+            "Add two plausible requests of your own (e.g. a biomarker subgroup or a different comparator) and see how the scope grows.",
+            "Set the evidence package honestly. How many PICOs have direct evidence, how many need an indirect comparison, how many are gaps?",
+            "Write a one-page JCA evidence plan: indirect comparisons to start now, gaps you will acknowledge, and the Member States most exposed to each gap.",
+            "Link back to Mission 8: how would the G-BA comparator challenge look once a JCA report exists?"
+        ],
+        "public_source": "Implementing Regulation (EU) 2024/1381; first JCA report (tovorafenib, 2026); published PICO simulations"
+    }
+}
+
+# ---------- Sidebar ----------
+# One radio drives navigation (as before); CSS draws it as grouped nav items.
+# Order matters: the group labels (Learn, Analyse, Europe, Practise) are
+# attached by position in the CSS above.
+MODULES = {
+    "home": "Home & learning path",
+    "missions": "Missions",
+    "hta": "HTA comparator",
+    "icer": "Price & ICER",
+    "bim": "Budget impact",
+    "erp": "Price referencing (ERP)",
+    "launch": "Launch sequencing",
+    "jca": "EU JCA & PICO scoping",
+    "objections": "Payer objections",
+}
+
+
+def go_to(key, mission=None):
+    """Button callback: switch module (and optionally pick a mission)."""
+    st.session_state["nav"] = key
+    if mission:
+        st.session_state["mission_select"] = mission
+
+
+with st.sidebar:
+    st.markdown(
+        '<div class="ma-brand"><span class="ma-brand-mark">'
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" '
+        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-5 4 4 8-8"></path>'
+        '<path d="M15 8h5v5"></path></svg></span><span><div class="ma-brand-name">MA Workbench</div>'
+        '<div class="ma-brand-sub">HEOR → Market Access</div></span></div>',
+        unsafe_allow_html=True,
     )
-    st.markdown("---")
-    with st.expander("💱 Exchange rates (per 1 EUR)"):
+    module = st.radio("Select module", list(MODULES), format_func=MODULES.get,
+                      key="nav", label_visibility="collapsed")
+    st.markdown("<div style='height:18px'></div>", unsafe_allow_html=True)
+    with st.expander("Exchange rates (per €1)"):
         for cur in CURRENCIES:
             if cur == REF_CURRENCY:
                 continue
             st.number_input(cur, min_value=0.0001, value=FX_DEFAULTS[cur],
                             step=0.01, format="%.4f", key=f"fx_{cur}")
         st.caption(f"Defaults: {FX_SOURCE}. Edit to test FX sensitivity.")
-    st.caption("Modern HEOR learning prototype\nAll inputs are editable.")
+    _fx = fx_rates()
+    _last = date.fromisoformat(max(MARKETS_DF["last_verified"]))
+    st.markdown(
+        f'<div class="ma-side-note">GBP {_fx["GBP"]:.4f} · USD {_fx["USD"]:.4f} · CAD {_fx["CAD"]:.4f}<br>'
+        f'Policy data last verified {_last.day} {_last.strftime("%b %Y")} · all inputs editable</div>',
+        unsafe_allow_html=True,
+    )
 
 # ---------- Modules ----------
-if module == "🏠 Home & Learning Path":
-    st.markdown('<div class="card">', unsafe_allow_html=True)
-    st.header("Core Pillars for Experienced HEOR")
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown("""
-        **1. Thresholds & Decision Rules**  
-        Know where QALY thresholds exist (NICE, CDA, ICER) and where they don’t (G-BA, HAS, AIFA).
+if module == "home":
+    page_header(
+        "Market Access Workbench", "Practise market access the way payers decide",
+        "Tirzepatide across nine markets, plus an EU oncology JCA case. Every input is editable, and every "
+        "policy fact carries its source and the date it was checked.", hero=True)
+    b1, b2, _ = st.columns([1, 1.25, 3])
+    b1.button("Start a mission", type="primary", on_click=go_to, args=("missions",), use_container_width=True)
+    b2.button("Open HTA comparator", on_click=go_to, args=("hta",), use_container_width=True)
 
-        **2. Same Evidence → Different Access**  
-        Map one clinical package onto 9 different payer systems.
-        """)
-    with col2:
-        st.markdown("""
-        **3. Near-term Affordability**  
-        BIM / PMPM matters more than lifetime ICER for many payers.
+    labels = {r.market: verification_label(r.verified, r.last_verified) for r in MARKETS_DF.itertuples()}
+    needs_check = [m for m, lbl in labels.items() if not lbl.startswith("✅")]
+    last = date.fromisoformat(max(MARKETS_DF["last_verified"]))
+    st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
+    t1, t2, t3, t4 = st.columns(4)
+    t1.markdown(tile_html("Markets compared", len(COUNTRIES), "US, England, Scotland, Canada, 5 EU markets"),
+                unsafe_allow_html=True)
+    t2.markdown(tile_html("Practice missions", len(MISSIONS), "Obesity, oncology, gene therapy, JCA"),
+                unsafe_allow_html=True)
+    t3.markdown(tile_html("Policy data checked", f"{last.day} {last.strftime('%b %Y')}",
+                          "Every row links to its source"), unsafe_allow_html=True)
+    if needs_check:
+        t4.markdown(tile_html("Needs a check", f"{len(needs_check)} row{'s' if len(needs_check) > 1 else ''}",
+                              ", ".join(m.split(" (")[0] for m in needs_check), tone="caution"),
+                    unsafe_allow_html=True)
+    else:
+        t4.markdown(tile_html("Needs a check", "None", "All rows verified", tone="positive"), unsafe_allow_html=True)
 
-        **4. Global Interdependence**
-        ERP cascades and launch sequencing can destroy value overnight.
+    st.markdown("<div style='height:18px'></div>", unsafe_allow_html=True)
+    st.subheader("Five core pillars")
+    pillars = [
+        ("1", "Thresholds & decision rules",
+         "Where QALY thresholds exist (NICE, CDA, ICER) and where they don't (G-BA, HAS, AIFA).", "Price & ICER", "icer"),
+        ("2", "Same evidence, different access", "One clinical package mapped onto nine payer systems.",
+         "HTA comparator", "hta"),
+        ("3", "Near-term affordability", "Budget impact often matters more to payers than the lifetime ICER.",
+         "Budget impact", "bim"),
+        ("4", "Global interdependence", "Price referencing and launch order can erase value overnight.",
+         "ERP cascade", "erp"),
+        ("5", "EU Joint Clinical Assessment",
+         "One EU clinical scope, many Member State PICOs. Anticipate them early.", "JCA & PICO", "jca"),
+    ]
+    for row in (pillars[:3], pillars[3:]):
+        cols = st.columns(3)
+        for col, (n, title, body, cta, key) in zip(cols, row):
+            with col.container(border=True):
+                st.markdown(f'<div class="ma-card-num">{n}</div><div class="ma-card-title">{title}</div>'
+                            f'<div class="ma-card-body">{body}</div>', unsafe_allow_html=True)
+                st.button(f"{cta} →", key=f"pillar_{key}", on_click=go_to, args=(key,))
 
-        **5. EU Joint Clinical Assessment**
-        One EU clinical scope, many Member State PICOs — anticipate them before the dossier clock starts.
-        """)
-    st.markdown('</div>', unsafe_allow_html=True)
-    st.success("Start with the **Missions** module — each exercise uses the tools on the left.")
+    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+    st.subheader("Suggested first mission")
+    first = next(iter(MISSIONS))
+    with st.container(border=True):
+        left, right = st.columns([2, 1], gap="large")
+        with left:
+            st.markdown(pill_html(MISSIONS[first]["type"], "info"), unsafe_allow_html=True)
+            st.markdown(f"**{first}**")
+            st.markdown(MISSIONS[first]["goal"])
+        with right:
+            st.caption("USES")
+            st.markdown("HTA comparator → Price & ICER → ERP cascade")
+            st.caption("OUTPUT")
+            st.markdown(MISSIONS[first]["steps"][-1])
+            st.button("Open mission →", key="open_first_mission", on_click=go_to, args=("missions", first))
 
-elif module == "🎯 Missions / Practice Projects":
-    st.header("🎯 Practice Missions")
-    st.write("Select a mission and work through it using the other modules.")
+elif module == "missions":
+    page_header("Learn · Missions", "Practice missions",
+                "Pick a mission and work through it with the analysis modules. Each one is grounded in public "
+                "HTA practice.", chip=f"{len(MISSIONS)} missions")
 
-    missions = {
-        "1. Defend a Global Price Corridor (Tirzepatide)": {
-            "type": "Real + Simulated",
-            "goal": "Propose a net price for England that still looks acceptable in Canada, France, and Germany after ERP effects.",
-            "steps": [
-                "Use the HTA Comparator to note eligibility differences.",
-                "Use the ICER Calculator with an assumed 0.6–1.0 QALY gain.",
-                "Run the ERP Cascade starting from your English price.",
-                "Write a 5-bullet justification for the corridor."
-            ],
-            "public_source": "NICE TA1026, SMC2653, CDA Zepbound recommendation, French reimbursement orders (2026)"
-        },
-        "2. Build a 3-Year BIM for a Restricted Population": {
-            "type": "Realistic Hypothetical",
-            "goal": "Show that a BMI ≥35 + comorbidity restriction keeps Year-1 PMPM under £0.15 in a 1-million-life plan.",
-            "steps": [
-                "Open BIM Simulator.",
-                "Set covered lives = 1,000,000, prevalence ~30%, eligible % = 8–12%.",
-                "Apply 30–40% discount and 10% cost offset.",
-                "Screenshot the PMPM chart and note the sensitivity to uptake."
-            ],
-            "public_source": "Typical English obesity prevalence and NICE funding variation numbers"
-        },
-        "3. Compare Two Launch Sequences": {
-            "type": "Simulated",
-            "goal": "Show why launching in France before Germany can be risky (or advantageous) under ERP.",
-            "steps": [
-                "Use Launch Sequencing Sketch.",
-                "Run ERP twice: once France-first, once Germany-first.",
-                "Quantify the price erosion difference."
-            ],
-            "public_source": "France is referenced by ~19 countries; Germany often among lowest in MFN baskets"
-        },
-        "4. Extract Assumptions from a Real HTA Report": {
-            "type": "Real Public Document",
-            "goal": "Read one public report and list the 5 most important modelling assumptions that drove the decision.",
-            "steps": [
-                "Download NICE TA1026 or SMC Detailed Advice Document or CDA Zepbound final recommendation.",
-                "Identify: comparator, utility values, weight-regain assumption, discount rate, time horizon.",
-                "Note how each affected the ICER or recommendation."
-            ],
-            "public_source": "nice.org.uk, scottishmedicines.org.uk, cda-amc.ca"
-        },
-        "5. Design a Simple Outcomes-Based MEA": {
-            "type": "Made-up but Realistic",
-            "goal": "Propose a stopping rule + price-volume cap that would make a borderline ICER acceptable to NICE/SMC.",
-            "steps": [
-                "Assume base ICER = £38k/QALY.",
-                "Propose: discontinue if <5% weight loss at 6 months (reduces average cost).",
-                "Add a volume cap after 50,000 patients.",
-                "Recalculate approximate effective net price."
-            ],
-            "public_source": "Common in GLP-1 and oncology MEAs (e.g., NICE and SMC practice)"
-        },
-        "6. One-Page Payer Value Brief": {
-            "type": "Portfolio Piece",
-            "goal": "Produce a single-page brief that a non-technical payer director could read in 3 minutes.",
-            "steps": [
-                "Clinical claim (weight loss + comorbidities).",
-                "Economic claim (ICER vs threshold after discount).",
-                "Budget claim (PMPM under restriction).",
-                "Proposed access conditions / MEA.",
-                "Export or copy into a clean 1-pager."
-            ],
-            "public_source": "Standard industry deliverable for launch teams"
-        },
-        "7. Oncology: Defend CAR-T Pricing under Severity Modifier": {
-            "type": "Realistic Hypothetical (Oncology)",
-            "goal": "Show how NICE’s severity modifier (1.2x or 1.7x QALY weight) can bring a high list-price CAR-T below the £35k threshold after discount.",
-            "steps": [
-                "In the ICER Calculator (GBP), assume 4.5 discounted incremental QALYs, £300,000 incremental drug cost at list price and £40,000 other incremental costs.",
-                "Calculate severity from QALY shortfall: general-population QALYs 12, QALYs on current care 1.0. Which weight applies, and was it absolute or proportional shortfall that triggered it?",
-                "Read off the discount needed to reach £35k/QALY with and without the modifier. How much list price does the modifier 'buy'?",
-                "If only some patients are severe, NICE would expect them modelled as a separate subgroup — explain how that changes your pricing strategy.",
-                "Note residual budget-impact risk and propose a payment-by-results scheme."
-            ],
-            "public_source": "NICE severity modifier guidance; public CAR-T appraisals (e.g., Kymriah, Yescarta style cases)"
-        },
-        "8. Oncology: Comparator Choice & Indirect Comparison Challenge": {
-            "type": "Realistic Hypothetical (Oncology)",
-            "goal": "Anticipate a G-BA or HAS challenge on comparator appropriateness for a new PD-1 inhibitor.",
-            "steps": [
-                "Define the appropriate comparator in Germany (best supportive care vs active chemo).",
-                "Draft the key objection a G-BA committee would raise.",
-                "Propose the evidence package (ITC, RWE) you would prepare in advance."
-            ],
-            "public_source": "G-BA AMNOG practice; multiple public oncology appraisals"
-        },
-        "9. Gene Therapy ERP Cascade – High-Price One-Time Treatment": {
-            "type": "Realistic Hypothetical (Gene Therapy)",
-            "goal": "Model the price erosion risk when a $2.1M gene therapy launches first in the US, then Germany, then countries that reference Germany.",
-            "steps": [
-                "Set launch price in US at $2.1M (one-time).",
-                "Run ERP Cascade with Germany, France, Italy, Spain, Canada in the basket.",
-                "Test 'Lowest' vs 'Average of lowest 3' rules.",
-                "Recommend a launch sequence and confidential net-price corridor."
-            ],
-            "public_source": "Public list prices of Zolgensma, Luxturna, and similar one-time gene therapies; ERP practice in Europe"
-        },
-        "10. Gene Therapy: Outcomes-Based Annuity vs Upfront Payment": {
-            "type": "Made-up but Realistic (Gene Therapy)",
-            "goal": "Design a 5-year outcomes-based annuity that keeps the effective annual cost acceptable while protecting manufacturer revenue.",
-            "steps": [
-                "Assume $2.0M list price, 80% 5-year response rate.",
-                "Propose payments of $400k/year contingent on continued response.",
-                "Calculate payer Year-1 cash outlay vs manufacturer expected revenue.",
-                "Note residual risk if response rates are lower in real world."
-            ],
-            "public_source": "Real MEAs used for Zolgensma and other gene therapies in several European markets"
-        },
-        "11. EU JCA: Anticipate the PICOs Before They Find You": {
-            "type": "Simulated (EU HTA Regulation)",
-            "goal": "Predict the PICO scope for a new oncology medicine and show which questions your evidence can answer — before the 100-day dossier clock starts.",
-            "steps": [
-                "Open EU JCA & PICO Scoping and read 'JCA in brief' — especially what happened in the first JCA.",
-                "In the simulator, keep the default requests and note how 12 requests became fewer PICOs. Which requests merged, and which almost merged but didn't?",
-                "Add two plausible requests of your own (e.g. a biomarker subgroup or a different comparator) and see how the scope grows.",
-                "Set the evidence package honestly. How many PICOs have direct evidence, how many need an indirect comparison, how many are gaps?",
-                "Write a one-page JCA evidence plan: indirect comparisons to start now, gaps you will acknowledge, and the Member States most exposed to each gap.",
-                "Link back to Mission 8: how would the G-BA comparator challenge look once a JCA report exists?"
-            ],
-            "public_source": "Implementing Regulation (EU) 2024/1381; first JCA report (tovorafenib, 2026); published PICO simulations"
-        }
-    }
+    selected_mission = st.selectbox("Choose a mission", list(MISSIONS.keys()), key="mission_select")
+    m = MISSIONS[selected_mission]
 
-    selected_mission = st.selectbox("Choose a mission", list(missions.keys()))
-    m = missions[selected_mission]
-
-    st.markdown('<div class="mission-card">', unsafe_allow_html=True)
-    st.subheader(selected_mission)
-    st.write(f"**Type:** {m['type']}")
-    st.write(f"**Goal:** {m['goal']}")
-    st.write("**Steps:**")
-    for i, step in enumerate(m["steps"], 1):
-        st.write(f"{i}. {step}")
-    st.caption(f"Public grounding: {m['public_source']}")
-    st.markdown('</div>', unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown(pill_html(m["type"], "info"), unsafe_allow_html=True)
+        st.subheader(selected_mission)
+        st.markdown(f"**Goal:** {m['goal']}")
+        st.markdown("**Steps**")
+        st.markdown("\n".join(f"{i}. {step}" for i, step in enumerate(m["steps"], 1)))
+        st.caption(f"Public grounding: {m['public_source']}")
 
     st.info("Complete the mission using the other modules, then capture your conclusions below.")
     notes = st.text_area("Your working notes / conclusions", height=140)
     if st.button("Save notes (this session)"):
         st.success("Notes saved in this session. Copy them if you want to keep them.")
 
-elif module == "📋 HTA Comparator (9 Markets)":
-    st.header("HTA & Payer Archetype Comparator")
-    st.write("Same clinical package → very different access outcomes.")
+elif module == "hta":
+    page_header("Analyse · HTA comparator", "Same evidence, nine different access outcomes",
+                "Tirzepatide for obesity, market by market. Each row shows the date its status refers to and "
+                "when it was last checked against the source.")
     df = MARKETS_DF.copy()
     df["Verification"] = [verification_label(v, d) for v, d in zip(df["verified"], df["last_verified"])]
-    show_sources = st.toggle("Show sources and dates", value=True)
+    n_flag = sum(not lbl.startswith("✅") for lbl in df["Verification"])
+    if n_flag:
+        st.warning(f"{n_flag} row(s) are partly verified, unverified or older than {STALE_AFTER_DAYS} days — check before relying on them.")
+    c_left, c_right = st.columns([3, 1])
+    c_left.caption(f"{len(df)} markets · {len(df) - n_flag} verified · {n_flag} need a check")
+    with c_right:
+        show_sources = st.toggle("Show sources and dates", value=True)
     cols = {
         "market": "Market",
         "obesity_reimbursement_status": "Obesity Reimbursement Status",
@@ -661,64 +815,61 @@ elif module == "📋 HTA Comparator (9 Markets)":
                      "source_title": "Source", "source_url": "Link"})
     view = df[list(cols)].rename(columns=cols)
     st.dataframe(
-        view, hide_index=True, use_container_width=True, height=480,
+        view, hide_index=True, use_container_width=True,
         column_config={"Link": st.column_config.LinkColumn("Link", display_text="open")},
     )
-    n_flag = sum(not lbl.startswith("✅") for lbl in df["Verification"])
-    if n_flag:
-        st.warning(f"{n_flag} row(s) are partly verified, unverified or older than {STALE_AFTER_DAYS} days — check before relying on them.")
     st.caption(
         "Data lives in data/hta_markets.csv and data/thresholds.csv. Update a row and its last_verified date "
         "together. Market access status changes quickly — treat every row as a starting point for your own check."
     )
 
-elif module == "💰 Price Threshold & ICER Calculator":
-    st.header("Price Threshold & ICER Calculator")
-    st.info(
-        "Compare an ICER against country benchmarks, apply NICE's severity modifier, and solve for the "
-        "price (confidential discount) that reaches each threshold."
-    )
+elif module == "icer":
+    page_header("Analyse · Price & ICER", "Price threshold & ICER calculator",
+                "Compare an ICER with each market's benchmark, apply NICE's severity modifier, and solve for the "
+                "discount that reaches each threshold.", chip="Used in Missions 1, 5 and 7")
 
-    st.subheader("1. Inputs (per patient, discounted, lifetime)")
-    col1, col2 = st.columns(2)
-    with col1:
-        input_cur = st.selectbox("Currency of costs", CURRENCIES, index=CURRENCIES.index("GBP"))
-        qaly_gain = st.number_input("Incremental QALYs (discounted)", value=0.8, min_value=0.01, step=0.1)
-        annual_list = st.number_input(f"Annual list price of the drug ({input_cur}) — optional, for the price view",
-                                      value=2500.0, min_value=0.0, step=100.0)
-    with col2:
-        drug_cost_list = st.number_input(
-            f"Incremental drug acquisition cost at LIST price ({input_cur})", value=30000.0, step=1000.0,
-            help="Discounted lifetime drug cost of the new treatment minus the comparator's drug cost, at list price. "
-                 "This is the part of the incremental cost that the price controls.")
-        other_costs = st.number_input(
-            f"Other incremental costs ({input_cur})", value=-2500.0, step=500.0,
-            help="Administration, monitoring, adverse events, minus offsets from avoided events. Can be negative.")
-        discount = st.slider("Current confidential discount off list (%)", 0, 100, 25)
+    col_in, col_out = st.columns([1.15, 2], gap="large")
+    with col_in:
+        with st.container(border=True):
+            section_title(1, "Inputs", "per patient, discounted, lifetime")
+            input_cur = st.selectbox("Currency of costs", CURRENCIES, index=CURRENCIES.index("GBP"))
+            qaly_gain = st.number_input("Incremental QALYs (discounted)", value=0.8, min_value=0.01, step=0.1)
+            annual_list = st.number_input(f"Annual list price of the drug ({input_cur}) — optional, for the price view",
+                                          value=2500.0, min_value=0.0, step=100.0)
+            drug_cost_list = st.number_input(
+                f"Incremental drug acquisition cost at LIST price ({input_cur})", value=30000.0, step=1000.0,
+                help="Discounted lifetime drug cost of the new treatment minus the comparator's drug cost, at list price. "
+                     "This is the part of the incremental cost that the price controls.")
+            other_costs = st.number_input(
+                f"Other incremental costs ({input_cur})", value=-2500.0, step=500.0,
+                help="Administration, monitoring, adverse events, minus offsets from avoided events. Can be negative.")
+            discount = st.slider("Current confidential discount off list (%)", 0, 100, 25)
 
-    st.subheader("2. NICE severity modifier (England)")
-    sev_mode = st.radio("Severity weight", ["None (×1.0)", "Choose a weight", "Calculate from QALY shortfall"],
-                        horizontal=True)
-    weight = 1.0
-    if sev_mode == "Choose a weight":
-        weight = st.select_slider("QALY weight", options=SEVERITY_WEIGHTS, value=1.2)
-    elif sev_mode == "Calculate from QALY shortfall":
-        s1, s2, s3 = st.columns(3)
-        gen_q = s1.number_input("General-population QALYs remaining (discounted)", value=15.0, min_value=0.1, step=0.5,
-                                help="Expected remaining QALYs for people of the same age and sex without the condition.")
-        cur_q = s2.number_input("QALYs with the condition on current care (discounted)", value=5.0, min_value=0.0, step=0.5)
-        a_short, p_short = qaly_shortfall(gen_q, cur_q)
-        weight = severity_weight(a_short, p_short)
-        s3.metric("Severity weight", f"×{weight}", help=f"Absolute shortfall {a_short:.2f}; proportional shortfall {p_short:.3f}")
-        st.caption(f"Absolute shortfall = {a_short:.2f} QALYs · proportional shortfall = {p_short:.3f}. "
-                   "×1.2 if PS ≥ 0.85 or AS ≥ 12; ×1.7 if PS ≥ 0.95 or AS ≥ 18; the higher weight applies. "
-                   "NICE uses a 3.5% discount rate for these calculations.")
-    st.caption("The weight multiplies incremental QALYs and is applied to England (NICE) only. NICE applies it to the "
-               "population being appraised — if only some patients are severe, model them as a separate subgroup. "
-               "SMC and other bodies use different approaches.")
+            st.divider()
+            section_title(2, "NICE severity modifier", "England only")
+            sev_mode = st.radio("Severity weight", ["None (×1.0)", "Choose a weight", "Calculate from QALY shortfall"],
+                                horizontal=True)
+            weight = 1.0
+            if sev_mode == "Choose a weight":
+                weight = st.select_slider("QALY weight", options=SEVERITY_WEIGHTS, value=1.2)
+            elif sev_mode == "Calculate from QALY shortfall":
+                s1, s2 = st.columns(2)
+                gen_q = s1.number_input("General-population QALYs remaining (discounted)", value=15.0, min_value=0.1, step=0.5,
+                                        help="Expected remaining QALYs for people of the same age and sex without the condition.")
+                cur_q = s2.number_input("QALYs with the condition on current care (discounted)", value=5.0, min_value=0.0, step=0.5)
+                a_short, p_short = qaly_shortfall(gen_q, cur_q)
+                weight = severity_weight(a_short, p_short)
+                st.metric("Severity weight", f"×{weight}", help=f"Absolute shortfall {a_short:.2f}; proportional shortfall {p_short:.3f}")
+                st.caption(f"Absolute shortfall = {a_short:.2f} QALYs · proportional shortfall = {p_short:.3f}. "
+                           "×1.2 if PS ≥ 0.85 or AS ≥ 12; ×1.7 if PS ≥ 0.95 or AS ≥ 18; the higher weight applies. "
+                           "NICE uses a 3.5% discount rate for these calculations.")
+            st.caption("The weight multiplies incremental QALYs and is applied to England (NICE) only. NICE applies it to the "
+                       "population being appraised — if only some patients are severe, model them as a separate subgroup. "
+                       "SMC and other bodies use different approaches.")
 
-    selected = st.multiselect("Compare against", COUNTRIES,
-                              default=["England (NICE)", "Canada (CDA)", "US", "Ireland (NCPE)"])
+            st.divider()
+            selected = st.multiselect("Compare against", COUNTRIES,
+                                      default=["England (NICE)", "Canada (CDA)", "US", "Ireland (NCPE)"])
 
     net_fraction = 1 - discount / 100
     incr_cost = drug_cost_list * net_fraction + other_costs
@@ -727,80 +878,82 @@ elif module == "💰 Price Threshold & ICER Calculator":
     def weight_for(country):
         return weight if country == "England (NICE)" else 1.0
 
-    st.subheader("3. Results")
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Incremental cost at current discount", fmt_money(incr_cost, input_cur))
-    m2.metric("ICER (unweighted)", f"{icer:,.0f} {input_cur} / QALY")
-    if weight != 1.0:
-        m3.metric(f"ICER with ×{weight} QALY weight (NICE)", f"{incr_cost / (qaly_gain * weight):,.0f} {input_cur} / QALY")
+    with col_out:
+        section_title(3, "Results")
+        mcols = st.columns(3 if weight != 1.0 else 2)
+        mcols[0].metric("Incremental cost at current discount", fmt_money(incr_cost, input_cur))
+        mcols[1].metric("ICER (unweighted)", f"{icer:,.0f} {input_cur} / QALY")
+        if weight != 1.0:
+            mcols[2].metric(f"ICER with ×{weight} QALY weight (NICE)", f"{incr_cost / (qaly_gain * weight):,.0f} {input_cur} / QALY")
 
-    results = []
-    for c in selected:
-        t = THRESHOLDS[c]
-        local_cur = t["currency"]
-        w = weight_for(c)
-        icer_local = convert(icer / w, input_cur, local_cur)
-        row = {"Country": c, "QALY weight": f"×{w}",
-               "ICER (local)": fmt_money(icer_local, local_cur)}
-        if t["low"] is None:
-            row.update({"Threshold range (local)": "—", "ICER status": "Negotiation / no fixed threshold",
-                        "Discount needed (lower threshold)": "—", "Discount needed (upper threshold)": "—",
-                        "Max net annual price at upper (local)": "—"})
-        else:
-            if icer_local <= t["low"]:
-                status = "Likely cost-effective"
-            elif icer_local <= t["high"]:
-                status = "Borderline / other factors matter"
+        results = []
+        for c in selected:
+            t = THRESHOLDS[c]
+            local_cur = t["currency"]
+            w = weight_for(c)
+            icer_local = convert(icer / w, input_cur, local_cur)
+            row = {"Country": c, "QALY weight": f"×{w}",
+                   "ICER (local)": fmt_money(icer_local, local_cur)}
+            if t["low"] is None:
+                row.update({"Threshold range (local)": "—", "ICER status": "Negotiation / no fixed threshold",
+                            "Discount needed (lower threshold)": "—", "Discount needed (upper threshold)": "—",
+                            "Max net annual price at upper (local)": "—"})
             else:
-                status = "Likely above threshold"
-            f_low = max_price_fraction(convert(t["low"], local_cur, input_cur), qaly_gain, w, drug_cost_list, other_costs)
-            f_high = max_price_fraction(convert(t["high"], local_cur, input_cur), qaly_gain, w, drug_cost_list, other_costs)
-            max_annual = None
-            if f_high is not None and f_high > 0 and annual_list > 0:
-                max_annual = convert(annual_list * f_high, input_cur, local_cur)
-            row.update({
-                "Threshold range (local)": f"{t['low']:,} – {t['high']:,} {local_cur}",
-                "ICER status": status,
-                "Discount needed (lower threshold)": describe_required_discount(f_low),
-                "Discount needed (upper threshold)": describe_required_discount(f_high),
-                "Max net annual price at upper (local)": fmt_money(max_annual, local_cur),
-            })
-        row.update({"Note": t["note"], "Threshold verified": t["verified"]})
-        results.append(row)
-    if results:
-        st.dataframe(pd.DataFrame(results), hide_index=True, use_container_width=True)
-    st.caption(
-        "Discounts are off list price and assume the drug cost scales with price while other costs stay fixed. "
-        "A max price above the list price shows pricing headroom at that threshold. "
-        "'Not cost-effective at any price' means the other incremental costs alone exceed the threshold value of "
-        "the QALY gain. Costs are converted at sidebar exchange rates; real submissions use local unit costs."
-    )
+                if icer_local <= t["low"]:
+                    status = "Likely cost-effective"
+                elif icer_local <= t["high"]:
+                    status = "Borderline / other factors matter"
+                else:
+                    status = "Likely above threshold"
+                f_low = max_price_fraction(convert(t["low"], local_cur, input_cur), qaly_gain, w, drug_cost_list, other_costs)
+                f_high = max_price_fraction(convert(t["high"], local_cur, input_cur), qaly_gain, w, drug_cost_list, other_costs)
+                max_annual = None
+                if f_high is not None and f_high > 0 and annual_list > 0:
+                    max_annual = convert(annual_list * f_high, input_cur, local_cur)
+                row.update({
+                    "Threshold range (local)": f"{t['low']:,} – {t['high']:,} {local_cur}",
+                    "ICER status": status,
+                    "Discount needed (lower threshold)": describe_required_discount(f_low),
+                    "Discount needed (upper threshold)": describe_required_discount(f_high),
+                    "Max net annual price at upper (local)": fmt_money(max_annual, local_cur),
+                })
+            row.update({"Note": t["note"], "Threshold verified": t["verified"]})
+            results.append(row)
+        if results:
+            st.dataframe(style_status(pd.DataFrame(results), "ICER status"), hide_index=True, use_container_width=True)
+        st.caption(
+            "Discounts are off list price and assume the drug cost scales with price while other costs stay fixed. "
+            "A max price above the list price shows pricing headroom at that threshold. "
+            "'Not cost-effective at any price' means the other incremental costs alone exceed the threshold value of "
+            "the QALY gain. Costs are converted at sidebar exchange rates; real submissions use local unit costs."
+        )
 
-    st.subheader("4. ICER vs discount")
-    chart_markets = [c for c in selected if THRESHOLDS[c]["low"] is not None]
-    if chart_markets:
-        cm = st.selectbox("Market", chart_markets, index=0)
-        t = THRESHOLDS[cm]
-        w = weight_for(cm)
-        grid = np.linspace(0, 100, 101)
-        icers = [convert((drug_cost_list * (1 - d / 100) + other_costs) / (qaly_gain * w), input_cur, t["currency"])
-                 for d in grid]
-        curve = pd.DataFrame({"Discount (%)": grid, f"ICER ({t['currency']}/QALY)": icers})
-        fig = px.line(curve, x="Discount (%)", y=f"ICER ({t['currency']}/QALY)",
-                      title=f"{cm}: ICER by confidential discount" + (f" (QALYs ×{w})" if w != 1.0 else ""),
-                      color_discrete_sequence=["#1e3a8a"])
-        fig.add_hrect(y0=t["low"], y1=t["high"], fillcolor="#0e7490", opacity=0.12, line_width=0,
-                      annotation_text="threshold range", annotation_position="top left")
-        fig.add_vline(x=discount, line_dash="dash", line_color="#64748b",
-                      annotation_text="current discount", annotation_position="top right")
-        fig.update_layout(plot_bgcolor="white", paper_bgcolor="white")
-        st.plotly_chart(fig, use_container_width=True)
-    else:
-        st.caption("Select at least one market with an explicit threshold to see the chart.")
+        section_title(4, "ICER vs discount")
+        chart_markets = [c for c in selected if THRESHOLDS[c]["low"] is not None]
+        if chart_markets:
+            cm = st.selectbox("Market", chart_markets, index=0)
+            t = THRESHOLDS[cm]
+            w = weight_for(cm)
+            grid = np.linspace(0, 100, 101)
+            icers = [convert((drug_cost_list * (1 - d / 100) + other_costs) / (qaly_gain * w), input_cur, t["currency"])
+                     for d in grid]
+            curve = pd.DataFrame({"Discount (%)": grid, f"ICER ({t['currency']}/QALY)": icers})
+            fig = px.line(curve, x="Discount (%)", y=f"ICER ({t['currency']}/QALY)",
+                          title=f"{cm}: ICER by confidential discount" + (f" (QALYs ×{w})" if w != 1.0 else ""),
+                          color_discrete_sequence=["#1E3A8A"])
+            fig.add_hrect(y0=t["low"], y1=t["high"], fillcolor="#0F766E", opacity=0.12, line_width=0,
+                          annotation_text="threshold range", annotation_position="top left")
+            fig.add_vline(x=discount, line_dash="dash", line_color="#64748b",
+                          annotation_text="current discount", annotation_position="top right")
+            fig.update_layout(plot_bgcolor="white", paper_bgcolor="white")
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.caption("Select at least one market with an explicit threshold to see the chart.")
 
-elif module == "📊 BIM Simulator":
-    st.header("Interactive Budget Impact Model")
-    st.info("Near-term affordability focus. All inputs are editable.")
+elif module == "bim":
+    page_header("Analyse · Budget impact", "Interactive budget impact model",
+                "Near-term affordability: patients treated, total spend and cost per member per month over three "
+                "years. All inputs are editable.", chip="Used in Mission 2")
 
     country = st.selectbox("Market context", ["England (NICE)", "US", "Canada (CDA)", "France (HAS/CEPS)", "Other"])
     cur = CURRENCY.get(country, REF_CURRENCY)
@@ -844,24 +997,22 @@ elif module == "📊 BIM Simulator":
         pmpm_col: pmpm.round(4)
     })
     st.dataframe(df.style.format({bi_col: "{:,.0f}", pmpm_col: "{:.4f}"}))
-    fig = px.bar(df, x="Year", y=pmpm_col, title=f"PMPM Budget Impact ({cur})", color_discrete_sequence=["#0e7490"])
+    fig = px.bar(df, x="Year", y=pmpm_col, title=f"PMPM Budget Impact ({cur})", color_discrete_sequence=["#0F766E"])
     fig.update_layout(plot_bgcolor="white", paper_bgcolor="white")
     st.plotly_chart(fig, use_container_width=True)
 
-elif module == "🌍 ERP Cascade Simulator":
-    st.header("External Reference Pricing Cascade")
-    st.write(
-        "Each country has its **own** reference basket and rule. Countries launch in the order you set; "
-        "a country can only reference markets where the product has already launched. "
-        "ERP acts as a ceiling on the target list price, and periodic revisions can only push prices down."
-    )
+elif module == "erp":
+    page_header("Analyse · Price referencing", "External reference pricing cascade",
+                "Each country has its own reference basket and rule. Countries launch in the order you set and can "
+                "only reference markets where the product has already launched. ERP caps the target list price, "
+                "and periodic revisions can only push prices down.", chip="Used in Missions 1, 3 and 9")
     st.warning(
         "Default rules and baskets are simplified teaching assumptions, not a statement of current law. "
         "Edit them to match your own research. Prices are public **list** prices — confidential discounts "
         "do not propagate through ERP, which is why they exist."
     )
 
-    st.subheader("1. Country rules & target list prices")
+    section_title(1, "Country rules & target list prices")
     rules_df = pd.DataFrame([
         {
             "Country": c,
@@ -894,7 +1045,7 @@ elif module == "🌍 ERP Cascade Simulator":
         for _, row in edited.iterrows()
     }
 
-    st.subheader("2. Launch sequence")
+    section_title(2, "Launch sequence")
     default_order = ["US", "England (NICE)", "Germany (G-BA)", "France (HAS/CEPS)", "Italy (AIFA)",
                      "Spain (CIPM)", "Canada (CDA)", "Ireland (NCPE)", "Scotland (SMC)"]
     order = st.multiselect("Launch order (selection order = launch order; remove and re-add to reorder)",
@@ -914,7 +1065,7 @@ elif module == "🌍 ERP Cascade Simulator":
         rows_a, _ = run_erp_cascade(order, targets, rules, baskets, fx, rounds)
         df_a = pd.DataFrame(rows_a)
 
-        st.subheader("3. Results")
+        section_title(3, "Results")
         if compare and order_b:
             rows_b, _ = run_erp_cascade(order_b, targets, rules, baskets, fx, rounds)
             df_b = pd.DataFrame(rows_b)
@@ -936,15 +1087,15 @@ elif module == "🌍 ERP Cascade Simulator":
                              var_name="Price", value_name="EUR")
         fig = px.bar(chart_df, x="Country", y="EUR", color="Price", barmode="group",
                      title="Target vs final list price, converted to EUR (sequence A)",
-                     color_discrete_sequence=["#94a3b8", "#1e3a8a"])
+                     color_discrete_sequence=["#94A3B8", "#1E3A8A"])
         fig.update_layout(plot_bgcolor="white", paper_bgcolor="white")
         st.plotly_chart(fig, use_container_width=True)
         st.caption(f"Converted at sidebar exchange rates (default: {FX_SOURCE}). "
                    "Exchange-rate moves alone can change reference prices — try editing them.")
 
-elif module == "🚀 Launch Sequencing Sketch":
-    st.header("Launch Sequencing Sketch")
-    st.write("Heuristic ranking by willingness-to-pay proxy (upper threshold, converted to EUR).")
+elif module == "launch":
+    page_header("Analyse · Launch sequencing", "Launch sequencing sketch",
+                "Heuristic ranking by willingness-to-pay proxy (upper threshold, converted to EUR).")
     st.caption("To test how launch order changes prices under ERP, use the ERP Cascade Simulator's sequence comparison.")
     order = st.multiselect("Proposed launch order", COUNTRIES,
                            default=["US", "England (NICE)", "Canada (CDA)", "France (HAS/CEPS)", "Germany (G-BA)"])
@@ -963,14 +1114,12 @@ elif module == "🚀 Launch Sequencing Sketch":
         st.caption("Markets with no explicit threshold are listed last, not ranked — their willingness to pay is set by negotiation.")
         st.info("In real work also weigh reference-basket exposure, volume, competitive timing, and confidential net-price corridors.")
 
-elif module == "🇪🇺 EU JCA & PICO Scoping":
-    st.header("EU Joint Clinical Assessment & PICO Scoping")
-    st.info(
-        "Under the EU HTA Regulation, one EU-level clinical assessment replaces national clinical reviews for "
-        "medicines in scope. Its questions are PICOs requested by Member States — and they multiply fast. "
-        "Anticipating them, and knowing which ones your evidence can answer, is now a core market access skill."
-    )
-    tab_brief, tab_sim = st.tabs(["📚 JCA in brief", "🧩 PICO scoping simulator"])
+elif module == "jca":
+    page_header("Europe · EU Joint Clinical Assessment", "Anticipate the PICOs before they find you",
+                "Under the EU HTA Regulation, one EU-level clinical assessment replaces national clinical reviews for "
+                "medicines in scope. Its questions are PICOs requested by Member States — and they multiply fast.",
+                chip="Used in Mission 11")
+    tab_brief, tab_sim = st.tabs(["JCA in brief", "PICO scoping simulator"])
 
     with tab_brief:
         st.caption("Each fact links to its source. Tirzepatide for obesity is outside JCA scope — it was authorised "
@@ -994,12 +1143,12 @@ elif module == "🇪🇺 EU JCA & PICO Scoping":
         st.warning("Default requests are invented for teaching. Member States are anonymised and do not represent "
                    "any real country's standard of care.")
 
-        st.subheader("1. Product")
+        section_title(1, "Product")
         p1, p2 = st.columns(2)
         intervention = p1.text_input("Intervention", "Drug X (hypothetical PD-1 inhibitor)")
         indication = p2.text_input("Indication", "Metastatic NSCLC, second line after platinum-based chemotherapy")
 
-        st.subheader("2. Member State PICO requests")
+        section_title(2, "Member State PICO requests")
         st.caption("One row per population × comparator a Member State would ask for. Add, edit or delete rows.")
         default_requests = pd.DataFrame([
             ("MS01", "All second-line patients", "Docetaxel"),
@@ -1023,7 +1172,7 @@ elif module == "🇪🇺 EU JCA & PICO Scoping":
                           & (requests["Comparator"].fillna("").astype(str).str.strip() != "")).sum())
         n_states = requests["Member state"].fillna("").astype(str).str.strip().replace("", np.nan).nunique()
 
-        st.subheader("3. Consolidated scope")
+        section_title(3, "Consolidated scope")
         k1, k2, k3 = st.columns(3)
         k1.metric("Requests", n_requests)
         k2.metric("Member States", n_states)
@@ -1034,7 +1183,7 @@ elif module == "🇪🇺 EU JCA & PICO Scoping":
                    "add further questions.")
 
         if len(picos):
-            st.subheader("4. Your evidence package")
+            section_title(4, "Your evidence package")
             st.caption(f"What does the evidence for {intervention} contain?")
             e1, e2 = st.columns(2)
             comp_defaults = {"docetaxel": "Head-to-head RCT",
@@ -1071,17 +1220,17 @@ elif module == "🇪🇺 EU JCA & PICO Scoping":
             )
             counts = status_counts(matrix)
 
-            st.subheader("5. Evidence-gap map")
+            section_title(5, "Evidence-gap map")
             g1, g2, g3 = st.columns(3)
             g1.metric("Direct evidence", counts["Direct evidence"] + counts["Direct, post-hoc subgroup"])
             g2.metric("Need an indirect comparison", counts["Indirect comparison needed"] + counts["Indirect + post-hoc subgroup"])
             g3.metric("Evidence gaps", counts["Evidence gap"])
-            st.dataframe(matrix[["PICO", "Population", "Comparator", "No. of Member States",
-                                 "Comparator evidence", "Population evidence", "Status"]],
+            st.dataframe(style_status(matrix[["PICO", "Population", "Comparator", "No. of Member States",
+                                              "Comparator evidence", "Population evidence", "Status"]], "Status"),
                          hide_index=True, use_container_width=True)
             chart = pd.DataFrame({"Status": list(counts), "PICOs": list(counts.values())})
             fig = px.bar(chart, x="PICOs", y="Status", orientation="h", title=f"{indication}: PICOs by evidence status",
-                         color_discrete_sequence=["#0e7490"])
+                         color_discrete_sequence=["#0F766E"])
             fig.update_layout(plot_bgcolor="white", paper_bgcolor="white", yaxis={"categoryorder": "array",
                               "categoryarray": list(reversed(PICO_STATUSES))})
             st.plotly_chart(fig, use_container_width=True)
@@ -1099,8 +1248,9 @@ elif module == "🇪🇺 EU JCA & PICO Scoping":
                     "the most PICOs?"
                 )
 
-elif module == "🤖 Payer Objection Simulator":
-    st.header("Payer Objection Simulator")
+elif module == "objections":
+    page_header("Practise · Payer objections", "Payer objection simulator",
+                "Paste a value proposition and see the challenges an HTA committee or payer is likely to raise.")
     value_prop = st.text_area("Paste value proposition / pricing justification", height=140,
                               placeholder="Tirzepatide delivers superior weight loss... cost-effective at £28k/QALY after discount...")
     if st.button("Generate objections") and value_prop:
@@ -1117,5 +1267,5 @@ elif module == "🤖 Payer Objection Simulator":
         for o in objs:
             st.warning(o)
 
-st.markdown("---")
-st.caption("Modern interface · All calculations transparent and fully editable · Update with your own data")
+st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+st.caption("All calculations transparent and fully editable · Update with your own data")
