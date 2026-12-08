@@ -101,7 +101,7 @@ def test_jca_facts_are_sourced_and_dated():
 # ---------- Module ----------
 def test_default_case_in_the_app():
     at = AppTest.from_file(str(REPO_ROOT / "app.py"), default_timeout=60).run()
-    at.sidebar.radio[0].set_value("🇪🇺 EU JCA & PICO Scoping").run()
+    at.sidebar.radio[0].set_value("jca").run()
     assert not at.exception
     metrics = {m.label: m.value for m in at.metric}
     # 12 requests; "docetaxel" and "Docetaxel" merge -> 8 unique PICOs
