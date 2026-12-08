@@ -1,4 +1,7 @@
-streamlit
-pandas
-numpy
-plotly
+# streamlit>=1.65 is the version CI installs on Python 3.10 (the oldest tested).
+# The other lower bounds are conservative minimums; CI installs the newest
+# compatible versions. The <2 cap guards against a breaking Streamlit major release.
+streamlit>=1.65,<2
+pandas>=2.2
+numpy>=1.26
+plotly>=5.20
