@@ -2,6 +2,8 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.express as px
+from datetime import date
+from pathlib import Path
 
 # ---------- Page Config & Custom CSS ----------
 st.set_page_config(
@@ -241,64 +243,66 @@ def run_erp_cascade(order, targets, rules, baskets, fx, revision_rounds=0):
         })
     return rows, history
 
-THRESHOLDS = {
-    "US": {"low": 100000, "high": 150000, "currency": "USD", "note": "ICER value benchmark (not mandatory)"},
-    "England (NICE)": {"low": 25000, "high": 35000, "currency": "GBP", "note": "From April 2026 (was 20-30k)"},
-    "Scotland (SMC)": {"low": 25000, "high": 35000, "currency": "GBP", "note": "Aligned with NICE"},
-    "Canada (CDA)": {"low": 50000, "high": 100000, "currency": "CAD", "note": "Implicit ~50k; higher for some"},
-    "France (HAS/CEPS)": {"low": None, "high": None, "currency": "EUR", "note": "No fixed QALY threshold; negotiation"},
-    "Germany (G-BA)": {"low": None, "high": None, "currency": "EUR", "note": "Added benefit + free pricing then negotiation"},
-    "Italy (AIFA)": {"low": None, "high": None, "currency": "EUR", "note": "Negotiation + innovation status"},
-    "Spain (CIPM)": {"low": None, "high": None, "currency": "EUR", "note": "No formal threshold; budget + value"},
-    "Ireland (NCPE)": {"low": 20000, "high": 45000, "currency": "EUR", "note": "Historical range; decision multi-criteria"}
-}
+# ---------- Policy data (loaded from data/, with sources and verification dates) ----------
+DATA_DIR = Path(__file__).parent / "data"
+STALE_AFTER_DAYS = 180
 
-HTA_DATA = {
-    "Market": COUNTRIES,
-    "Obesity Reimbursement Status": [
-        "Widely available commercially (high rebates)",
-        "Recommended with funding variation / phased rollout",
-        "Accepted with restriction (BMI ≥30 + comorbidity); phased implementation",
-        "Reimburse with conditions (BMI ≥27 + prediabetes; cost reduction required)",
-        "Reimbursed for severe obesity (BMI 40+ or 35+ comorbidity) from June 2026 — first EU country",
-        "Not reimbursed (SHI exclusion for weight-loss indications)",
-        "Class C — patient pays (obesity); reimbursed for T2D",
-        "Not for pure obesity; recently funded for T2D + BMI ≥35",
-        "NCPE: recommend if cost-effectiveness improved; under HSE review"
-    ],
-    "Primary Decision Metric": [
-        "Cost-effectiveness + Budget Impact + Equity",
-        "ICER/QALY + severity modifier",
-        "ICER/QALY (aligned with NICE)",
-        "Clinical value + ICER + budget impact",
-        "ASMR / clinical benefit + price negotiation",
-        "Added clinical benefit (AMNOG) over appropriate comparator",
-        "Innovation status + MEAs + budget",
-        "Clinical value + budget impact",
-        "Cost-effectiveness + budget impact + therapeutic benefit"
-    ],
-    "Approx. Threshold / Benchmark": [
-        "$100–150k / QALY (ICER)",
-        "£25–35k / QALY (2026)",
-        "£25–35k / QALY",
-        "~CAD 50k / QALY (implicit)",
-        "No fixed QALY threshold",
-        "No QALY threshold",
-        "No fixed threshold",
-        "No fixed threshold",
-        "~€20–45k historical"
-    ],
-    "Key Eligibility / Restrictions": [
-        "Formulary tier, prior auth, high rebates",
-        "BMI ≥35 + comorbidity; phased (~220k initially)",
-        "BMI ≥30 + weight-related condition; phased",
-        "BMI ≥27 + prediabetes; 5% weight loss for continuation",
-        "BMI ≥40 or ≥35 + comorbidity; specialist Rx; time-limited initially",
-        "Legal exclusion for obesity indication",
-        "Patient-paid for obesity",
-        "T2D + BMI ≥35 only (recent CIPM decision)",
-        "Under review; strict criteria expected if approved"
-    ]
+
+def _data_signature(data_dir=DATA_DIR):
+    """Cache key: folder + file modification times, so edits to the CSVs are picked up."""
+    files = ("hta_markets.csv", "thresholds.csv")
+    return str(data_dir), tuple((data_dir / f).stat().st_mtime_ns for f in files)
+
+
+@st.cache_data
+def load_policy_data(data_dir_str, mtimes_key):
+    """Load and validate data/hta_markets.csv and data/thresholds.csv.
+
+    Each row carries a source URL, the date the status refers to (status_as_of),
+    the date it was last checked (last_verified) and a verified flag (yes/partial/no).
+    """
+    data_dir = Path(data_dir_str)
+    markets = pd.read_csv(data_dir / "hta_markets.csv", dtype=str, keep_default_na=False)
+    thr = pd.read_csv(data_dir / "thresholds.csv", dtype=str, keep_default_na=False)
+    for name, df in [("hta_markets.csv", markets), ("thresholds.csv", thr)]:
+        missing = set(COUNTRIES) - set(df["market"])
+        extra = set(df["market"]) - set(COUNTRIES)
+        if missing or extra:
+            raise ValueError(f"{name}: markets must match COUNTRIES (missing {sorted(missing)}, unknown {sorted(extra)})")
+        bad = set(df["verified"]) - {"yes", "partial", "no"}
+        if bad:
+            raise ValueError(f"{name}: 'verified' must be yes/partial/no, got {sorted(bad)}")
+    bad_cur = set(thr["currency"]) - set(CURRENCIES)
+    if bad_cur:
+        raise ValueError(f"thresholds.csv: unknown currencies {sorted(bad_cur)}")
+    return markets, thr
+
+
+def verification_label(verified, last_verified, today=None):
+    """Human-readable verification status, flagging stale or unverified rows."""
+    if verified == "no" or not last_verified:
+        return "⚠️ Not verified"
+    today = today or date.today()
+    age = (today - date.fromisoformat(last_verified)).days
+    prefix = "✅" if verified == "yes" else "🟡 Partly verified"
+    if age > STALE_AFTER_DAYS:
+        return f"⚠️ Stale ({age} days)"
+    return f"{prefix} {last_verified}" if verified == "yes" else f"{prefix} ({last_verified})"
+
+
+MARKETS_DF, THRESHOLDS_DF = load_policy_data(*_data_signature())
+
+
+def _to_int(v):
+    return int(v) if v not in ("", None) else None
+
+
+THRESHOLDS = {
+    r["market"]: {
+        "low": _to_int(r["low"]), "high": _to_int(r["high"]), "currency": r["currency"],
+        "note": r["note"], "verified": verification_label(r["verified"], r["last_verified"]),
+    }
+    for _, r in THRESHOLDS_DF.iterrows()
 }
 
 # ---------- Sidebar ----------
@@ -488,9 +492,31 @@ elif module == "🎯 Missions / Practice Projects":
 elif module == "📋 HTA Comparator (9 Markets)":
     st.header("HTA & Payer Archetype Comparator")
     st.write("Same clinical package → very different access outcomes.")
-    df = pd.DataFrame(HTA_DATA)
-    st.dataframe(df, use_container_width=True, height=480)
-    st.caption("Sources: Public NICE TA1026, SMC, CDA-AMC, HAS/CEPS, G-BA practice, AIFA, CIPM, NCPE (2024–2026). Status is approximate.")
+    df = MARKETS_DF.copy()
+    df["Verification"] = [verification_label(v, d) for v, d in zip(df["verified"], df["last_verified"])]
+    show_sources = st.toggle("Show sources and dates", value=True)
+    cols = {
+        "market": "Market",
+        "obesity_reimbursement_status": "Obesity Reimbursement Status",
+        "primary_decision_metric": "Primary Decision Metric",
+        "threshold_benchmark": "Threshold / Benchmark",
+        "eligibility_restrictions": "Key Eligibility / Restrictions",
+    }
+    if show_sources:
+        cols.update({"status_as_of": "Status as of", "Verification": "Verification",
+                     "source_title": "Source", "source_url": "Link"})
+    view = df[list(cols)].rename(columns=cols)
+    st.dataframe(
+        view, hide_index=True, use_container_width=True, height=480,
+        column_config={"Link": st.column_config.LinkColumn("Link", display_text="open")},
+    )
+    n_flag = sum(not lbl.startswith("✅") for lbl in df["Verification"])
+    if n_flag:
+        st.warning(f"{n_flag} row(s) are partly verified, unverified or older than {STALE_AFTER_DAYS} days — check before relying on them.")
+    st.caption(
+        "Data lives in data/hta_markets.csv and data/thresholds.csv. Update a row and its last_verified date "
+        "together. Market access status changes quickly — treat every row as a starting point for your own check."
+    )
 
 elif module == "💰 Price Threshold & ICER Calculator":
     st.header("Price Threshold & ICER Calculator")
@@ -530,7 +556,8 @@ elif module == "💰 Price Threshold & ICER Calculator":
                 "ICER in local currency": fmt_money(icer_local, local_cur),
                 "Threshold range (local)": thr,
                 "ICER status": status,
-                "Note": t["note"]
+                "Note": t["note"],
+                "Threshold verified": t["verified"],
             })
         st.dataframe(pd.DataFrame(results), use_container_width=True)
         st.caption(

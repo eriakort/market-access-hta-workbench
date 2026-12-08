@@ -1,0 +1,10 @@
+market,low,high,currency,note,source_url,last_verified,verified
+US,100000,150000,USD,ICER value benchmark (not binding),,,no
+England (NICE),25000,35000,GBP,TA programme from April 2026 (was £20–30k); not HST,https://www.nice.org.uk/news/articles/changes-to-nice-s-cost-effectiveness-thresholds-take-effect,2026-12-08,yes
+Scotland (SMC),25000,35000,GBP,No published SMC threshold; NICE range used as a teaching proxy,,,no
+Canada (CDA),50000,100000,CAD,Implicit ~50k often cited; not formal,,,no
+France (HAS/CEPS),,,EUR,No fixed QALY threshold; negotiation,,2026-12-08,yes
+Germany (G-BA),,,EUR,"Added benefit, then negotiated price",,2026-12-08,yes
+Italy (AIFA),,,EUR,Negotiation + innovation status,,2026-12-08,yes
+Spain (CIPM),,,EUR,No formal threshold; budget + value,,2026-12-08,yes
+Ireland (NCPE),20000,45000,EUR,Reference points used by NCPE; decision multi-criteria,,,no
