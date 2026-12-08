@@ -24,6 +24,17 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+## Policy data
+
+Market status and thresholds live in `data/hta_markets.csv` and `data/thresholds.csv`, not in the code. Every row has:
+
+- `source_title` / `source_url` – where the information comes from
+- `status_as_of` – the date the status refers to
+- `last_verified` – when someone last checked it against the source
+- `verified` – `yes`, `partial` or `no`
+
+The HTA Comparator shows these columns and flags rows that are unverified, only partly verified, or older than 180 days. When you update a row, update `last_verified` at the same time. The app checks on startup that every market is present and that the flags and currencies are valid.
+
 ## Currencies
 
 Prices and thresholds are held in each market's local currency (USD, GBP, CAD, EUR) and converted via EUR. Default exchange rates are Banque de France daily parities for 4 Dec 2026; edit them in the sidebar (💱 Exchange rates) to test FX sensitivity.
