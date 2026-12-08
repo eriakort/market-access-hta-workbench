@@ -96,11 +96,150 @@ COUNTRIES = [
     "Spain (CIPM)", "Ireland (NCPE)"
 ]
 
+# Illustrative annual LIST prices, in each market's LOCAL currency (see CURRENCY).
+# ERP references public list prices; confidential discounts are applied separately.
 BASE_PRICES = {
     "US": 12000, "England (NICE)": 2500, "Scotland (SMC)": 2500,
     "Canada (CDA)": 4000, "France (HAS/CEPS)": 2800, "Germany (G-BA)": 2800,
     "Italy (AIFA)": 3000, "Spain (CIPM)": 2400, "Ireland (NCPE)": 2600
 }
+
+# ---------- Currencies ----------
+CURRENCY = {
+    "US": "USD", "England (NICE)": "GBP", "Scotland (SMC)": "GBP",
+    "Canada (CDA)": "CAD", "France (HAS/CEPS)": "EUR", "Germany (G-BA)": "EUR",
+    "Italy (AIFA)": "EUR", "Spain (CIPM)": "EUR", "Ireland (NCPE)": "EUR"
+}
+CURRENCIES = ["EUR", "GBP", "USD", "CAD"]
+REF_CURRENCY = "EUR"
+
+# Default FX: units of currency per 1 EUR. Banque de France daily parities, 4 Dec 2026.
+# Editable in the sidebar — update before relying on any converted figure.
+FX_DEFAULTS = {"EUR": 1.0, "USD": 1.0801, "GBP": 0.8341, "CAD": 1.5412}
+FX_SOURCE = "Banque de France daily parities, 4 Dec 2026 (ECB-based)"
+
+
+def fx_rates():
+    """Current FX table (units per 1 EUR), taking sidebar edits into account."""
+    return {c: st.session_state.get(f"fx_{c}", FX_DEFAULTS[c]) for c in CURRENCIES}
+
+
+def convert(amount, from_cur, to_cur):
+    """Convert an amount between currencies via EUR."""
+    if amount is None:
+        return None
+    fx = fx_rates()
+    return amount / fx[from_cur] * fx[to_cur]
+
+
+def fmt_money(amount, cur, decimals=0):
+    if amount is None:
+        return "—"
+    return f"{amount:,.{decimals}f} {cur}"
+
+
+# ---------- ERP rules (simplified teaching defaults, NOT a statement of current law) ----------
+SHORT = {
+    "US": "US", "England (NICE)": "ENG", "Scotland (SMC)": "SCO", "Canada (CDA)": "CAN",
+    "France (HAS/CEPS)": "FRA", "Germany (G-BA)": "DEU", "Italy (AIFA)": "ITA",
+    "Spain (CIPM)": "ESP", "Ireland (NCPE)": "IRL"
+}
+ERP_RULES = ["None (no ERP)", "Lowest", "Average", "Average of lowest 3", "Median"]
+ERP_DEFAULTS = {
+    "US": {"rule": "None (no ERP)", "basket": [],
+           "note": "No statutory ERP. 2025 MFN commitments link some prices to other developed markets — not modelled."},
+    "England (NICE)": {"rule": "None (no ERP)", "basket": [],
+                       "note": "No ERP; value-based (NICE) + VPAG rebate."},
+    "Scotland (SMC)": {"rule": "None (no ERP)", "basket": [],
+                       "note": "No ERP; UK-wide list price."},
+    "Canada (CDA)": {"rule": "Median", "basket": ["England (NICE)", "France (HAS/CEPS)", "Germany (G-BA)", "Italy (AIFA)", "Spain (CIPM)"],
+                     "note": "PMPRB uses an 11-country basket; rule simplified to median. Verify current PMPRB guidelines."},
+    "France (HAS/CEPS)": {"rule": "None (no ERP)", "basket": [],
+                          "note": "CEPS negotiates. For high ASMR, EU prices act as a price FLOOR (not modelled). Verify."},
+    "Germany (G-BA)": {"rule": "Average", "basket": ["England (NICE)", "France (HAS/CEPS)", "Italy (AIFA)", "Spain (CIPM)", "Ireland (NCPE)"],
+                       "note": "European prices are one input to AMNOG negotiation alongside added benefit; simplified."},
+    "Italy (AIFA)": {"rule": "Average", "basket": ["England (NICE)", "France (HAS/CEPS)", "Germany (G-BA)", "Spain (CIPM)"],
+                     "note": "Foreign prices are one input to AIFA negotiation; simplified."},
+    "Spain (CIPM)": {"rule": "Lowest", "basket": ["England (NICE)", "France (HAS/CEPS)", "Germany (G-BA)", "Italy (AIFA)", "Ireland (NCPE)"],
+                     "note": "EU prices considered in CIPM decisions; 'lowest' is a simplification."},
+    "Ireland (NCPE)": {"rule": "Average", "basket": ["England (NICE)", "France (HAS/CEPS)", "Germany (G-BA)", "Italy (AIFA)", "Spain (CIPM)"],
+                       "note": "Industry agreement uses an average of a wider EU basket; simplified. Verify."},
+}
+
+
+def apply_erp_rule(rule, prices):
+    """Aggregate a list of reference prices (same currency) under an ERP rule."""
+    if not prices or rule == "None (no ERP)":
+        return None
+    prices = sorted(prices)
+    if rule == "Lowest":
+        return prices[0]
+    if rule == "Average":
+        return float(np.mean(prices))
+    if rule == "Average of lowest 3":
+        return float(np.mean(prices[:3]))
+    if rule == "Median":
+        return float(np.median(prices))
+    raise ValueError(f"Unknown ERP rule: {rule}")
+
+
+def run_erp_cascade(order, targets, rules, baskets, fx, revision_rounds=0):
+    """Sequential ERP cascade.
+
+    order    : launch sequence (list of countries). Countries not in it never launch.
+    targets  : {country: target list price in LOCAL currency}
+    rules    : {country: ERP rule}
+    baskets  : {country: [referenced countries]}
+    fx       : {currency: units per 1 EUR}
+    Only already-launched countries can be referenced. ERP acts as a ceiling:
+    price = min(target, reference price). Revision rounds re-reference all
+    launched prices simultaneously and only ratchet prices down.
+    Returns (rows, history) where history[k] = {country: local price} after round k.
+    """
+    def to_eur(p, c):
+        return p / fx[CURRENCY[c]]
+
+    def ref_price_local(c, current):
+        refs = [r for r in baskets.get(c, []) if r != c and r in current]
+        ref_eur = apply_erp_rule(rules.get(c, "None (no ERP)"), [to_eur(current[r], r) for r in refs])
+        if ref_eur is None:
+            return None, []
+        return ref_eur * fx[CURRENCY[c]], refs
+
+    current, launch_info = {}, {}
+    for c in order:
+        ref_local, refs = ref_price_local(c, current)
+        price = targets[c] if ref_local is None else min(targets[c], ref_local)
+        current[c] = price
+        launch_info[c] = (price, refs, ref_local is not None and ref_local < targets[c])
+
+    history = [dict(current)]
+    for _ in range(revision_rounds):
+        prev = dict(current)
+        for c in order:
+            ref_local, _ = ref_price_local(c, prev)
+            if ref_local is not None:
+                current[c] = min(prev[c], ref_local)
+        history.append(dict(current))
+
+    rows = []
+    for i, c in enumerate(order, 1):
+        launch_price, refs, bound = launch_info[c]
+        final = current[c]
+        rows.append({
+            "Launch #": i,
+            "Country": c,
+            "Currency": CURRENCY[c],
+            "Target list price (local)": round(targets[c], 0),
+            "Price at launch (local)": round(launch_price, 0),
+            "Final price (local)": round(final, 0),
+            "Erosion vs target (%)": round((1 - final / targets[c]) * 100, 1) if targets[c] else 0.0,
+            "Target (EUR)": round(to_eur(targets[c], c), 0),
+            "Final (EUR)": round(to_eur(final, c), 0),
+            "Referenced at launch": ", ".join(SHORT[r] for r in refs) or "—",
+            "ERP binding at launch": "Yes" if bound else "No",
+        })
+    return rows, history
 
 THRESHOLDS = {
     "US": {"low": 100000, "high": 150000, "currency": "USD", "note": "ICER value benchmark (not mandatory)"},
@@ -180,6 +319,13 @@ with st.sidebar:
         label_visibility="collapsed"
     )
     st.markdown("---")
+    with st.expander("💱 Exchange rates (per 1 EUR)"):
+        for cur in CURRENCIES:
+            if cur == REF_CURRENCY:
+                continue
+            st.number_input(cur, min_value=0.0001, value=FX_DEFAULTS[cur],
+                            step=0.01, format="%.4f", key=f"fx_{cur}")
+        st.caption(f"Defaults: {FX_SOURCE}. Edit to test FX sensitivity.")
     st.caption("Modern HEOR learning prototype\nAll inputs are editable.")
 
 # ---------- Modules ----------
@@ -353,38 +499,52 @@ elif module == "💰 Price Threshold & ICER Calculator":
     col1, col2 = st.columns(2)
     with col1:
         qaly_gain = st.number_input("Incremental QALYs (lifetime)", value=0.8, min_value=0.1, step=0.1)
-        incr_cost = st.number_input("Incremental cost", value=20000, step=1000)
+        input_cur = st.selectbox("Currency of incremental cost", CURRENCIES, index=CURRENCIES.index("GBP"))
+        incr_cost = st.number_input(f"Incremental cost ({input_cur})", value=20000, step=1000)
     with col2:
         selected = st.multiselect("Compare against", COUNTRIES, default=["England (NICE)", "Canada (CDA)", "US", "Ireland (NCPE)"])
 
     if qaly_gain > 0:
         icer = incr_cost / qaly_gain
-        st.metric("Resulting ICER", f"{icer:,.0f}")
+        st.metric("Resulting ICER", f"{icer:,.0f} {input_cur} / QALY")
 
         results = []
         for c in selected:
             t = THRESHOLDS[c]
+            local_cur = t["currency"]
+            icer_local = convert(icer, input_cur, local_cur)
             if t["low"] is None:
                 status = "Negotiation / no fixed threshold"
-            elif icer <= t["low"]:
+            elif icer_local <= t["low"]:
                 status = "Likely cost-effective"
-            elif icer <= t["high"]:
+            elif icer_local <= t["high"]:
                 status = "Borderline / other factors matter"
             else:
                 status = "Likely above threshold"
+            if t["low"] is None:
+                thr = "—"
+            else:
+                thr = f"{t['low']:,} – {t['high']:,} {local_cur}"
             results.append({
                 "Country": c,
-                "Threshold range": f"{t['low'] or '—'} – {t['high'] or '—'} {t['currency']}",
+                "ICER in local currency": fmt_money(icer_local, local_cur),
+                "Threshold range (local)": thr,
                 "ICER status": status,
                 "Note": t["note"]
             })
         st.dataframe(pd.DataFrame(results), use_container_width=True)
+        st.caption(
+            "ICER converted at market exchange rates (sidebar). HTA bodies judge costs in "
+            "local currency and local unit costs, so in a real submission the incremental cost "
+            "itself would differ by country — conversion only shows where one number lands."
+        )
 
 elif module == "📊 BIM Simulator":
     st.header("Interactive Budget Impact Model")
     st.info("Near-term affordability focus. All inputs are editable.")
 
     country = st.selectbox("Market context", ["England (NICE)", "US", "Canada (CDA)", "France (HAS/CEPS)", "Other"])
+    cur = CURRENCY.get(country, REF_CURRENCY)
     c1, c2, c3 = st.columns(3)
     with c1:
         covered_lives = st.number_input("Covered lives", value=1_000_000, step=100_000)
@@ -393,14 +553,21 @@ elif module == "📊 BIM Simulator":
         eligible_pct = st.slider("Eligible % of obese", 5.0, 40.0, 12.0)
         diagnosis_rate = st.slider("Treated rate (%)", 10.0, 70.0, 25.0)
     with c3:
-        annual_cost = st.number_input("Annual net price", value=float(BASE_PRICES.get(country, 2500)), step=100.0)
-        discount = st.slider("Confidential discount (%)", 0, 60, 25)
+        list_price = st.number_input(f"Annual list price ({cur})", value=float(BASE_PRICES.get(country, 2500)),
+                                     step=100.0, key=f"bim_list_{country}")
+        discount = st.slider("Confidential discount off list (%)", 0, 60, 25)
 
     y1_uptake = st.slider("Year 1 uptake (%)", 1.0, 40.0, 8.0)
     y3_uptake = st.slider("Year 3 uptake (%)", 5.0, 60.0, 30.0)
-    cost_offset_pct = st.slider("Cost offset from avoided complications (%)", 0, 40, 10)
+    cost_offset_pct = st.slider("Cost offset from avoided complications (% of net drug cost)", 0, 40, 10)
 
-    net = annual_cost * (1 - discount / 100) * (1 - cost_offset_pct / 100)
+    # Discount applied once, to the list price. Cost offset is a simplification
+    # (no time lag, proportional to drug cost) — to be replaced in a later step.
+    net_price = list_price * (1 - discount / 100)
+    net = net_price * (1 - cost_offset_pct / 100)
+    m1, m2 = st.columns(2)
+    m1.metric("Net price per patient-year", fmt_money(net_price, cur))
+    m2.metric("Net cost after offsets per patient-year", fmt_money(net, cur))
     eligible = covered_lives * (prevalence / 100) * (eligible_pct / 100) * (diagnosis_rate / 100)
 
     years = [1, 2, 3]
@@ -409,58 +576,132 @@ elif module == "📊 BIM Simulator":
     total = patients * net
     pmpm = total / covered_lives / 12
 
+    bi_col = f"Total Budget Impact ({cur})"
+    pmpm_col = f"PMPM ({cur})"
     df = pd.DataFrame({
         "Year": years,
         "Patients": patients.round(0),
-        "Total Budget Impact": total.round(0),
-        "PMPM": pmpm.round(4)
+        bi_col: total.round(0),
+        pmpm_col: pmpm.round(4)
     })
-    st.dataframe(df.style.format({"Total Budget Impact": "{:,.0f}", "PMPM": "{:.4f}"}))
-    fig = px.bar(df, x="Year", y="PMPM", title="PMPM Budget Impact", color_discrete_sequence=["#0e7490"])
+    st.dataframe(df.style.format({bi_col: "{:,.0f}", pmpm_col: "{:.4f}"}))
+    fig = px.bar(df, x="Year", y=pmpm_col, title=f"PMPM Budget Impact ({cur})", color_discrete_sequence=["#0e7490"])
     fig.update_layout(plot_bgcolor="white", paper_bgcolor="white")
     st.plotly_chart(fig, use_container_width=True)
 
 elif module == "🌍 ERP Cascade Simulator":
     st.header("External Reference Pricing Cascade")
-    st.write("Illustrative only — real rules differ by country.")
+    st.write(
+        "Each country has its **own** reference basket and rule. Countries launch in the order you set; "
+        "a country can only reference markets where the product has already launched. "
+        "ERP acts as a ceiling on the target list price, and periodic revisions can only push prices down."
+    )
+    st.warning(
+        "Default rules and baskets are simplified teaching assumptions, not a statement of current law. "
+        "Edit them to match your own research. Prices are public **list** prices — confidential discounts "
+        "do not propagate through ERP, which is why they exist."
+    )
 
-    launch = st.selectbox("Price-setting country", COUNTRIES, index=1)
-    launch_price = st.number_input("Net annual price in launch country", value=float(BASE_PRICES[launch]), step=100.0)
-    basket = st.multiselect("Reference basket", COUNTRIES, default=["England (NICE)", "France (HAS/CEPS)", "Germany (G-BA)", "Italy (AIFA)", "Spain (CIPM)"])
-    rule = st.selectbox("Rule", ["Lowest", "Average of all", "Average of lowest 3"])
+    st.subheader("1. Country rules & target list prices")
+    rules_df = pd.DataFrame([
+        {
+            "Country": c,
+            "Currency": CURRENCY[c],
+            "Target list price": float(BASE_PRICES[c]),
+            "ERP rule": ERP_DEFAULTS[c]["rule"],
+            **{SHORT[r]: (r in ERP_DEFAULTS[c]["basket"]) for r in COUNTRIES},
+            "Note": ERP_DEFAULTS[c]["note"],
+        }
+        for c in COUNTRIES
+    ])
+    edited = st.data_editor(
+        rules_df,
+        key="erp_rules",
+        hide_index=True,
+        use_container_width=True,
+        disabled=["Country", "Currency", "Note"],
+        column_config={
+            "Target list price": st.column_config.NumberColumn("Target list price (local)", min_value=0.0, step=100.0, format="%.0f"),
+            "ERP rule": st.column_config.SelectboxColumn("ERP rule", options=ERP_RULES, required=True),
+            **{SHORT[r]: st.column_config.CheckboxColumn(SHORT[r], help=f"References {r}") for r in COUNTRIES},
+        },
+    )
+    st.caption("Tick a column to add that market to the row country's basket. Self-references are ignored.")
 
-    available = {launch: launch_price}
-    rows = []
-    for c in basket:
-        if c == launch:
-            p = launch_price
+    targets = dict(zip(edited["Country"], edited["Target list price"].astype(float)))
+    rules = dict(zip(edited["Country"], edited["ERP rule"]))
+    baskets = {
+        row["Country"]: [r for r in COUNTRIES if bool(row[SHORT[r]]) and r != row["Country"]]
+        for _, row in edited.iterrows()
+    }
+
+    st.subheader("2. Launch sequence")
+    default_order = ["US", "England (NICE)", "Germany (G-BA)", "France (HAS/CEPS)", "Italy (AIFA)",
+                     "Spain (CIPM)", "Canada (CDA)", "Ireland (NCPE)", "Scotland (SMC)"]
+    order = st.multiselect("Launch order (selection order = launch order; remove and re-add to reorder)",
+                           COUNTRIES, default=default_order, key="erp_order_a")
+    rounds = st.slider("Price revision rounds after all launches", 0, 5, 1,
+                       help="Each round, every ERP country re-references current prices in its basket (downward only).")
+    compare = st.checkbox("Compare with an alternative launch order")
+    order_b = []
+    if compare:
+        order_b = st.multiselect("Alternative launch order", COUNTRIES,
+                                 default=["US", "Spain (CIPM)", "England (NICE)", "Germany (G-BA)", "France (HAS/CEPS)",
+                                          "Italy (AIFA)", "Canada (CDA)", "Ireland (NCPE)", "Scotland (SMC)"],
+                                 key="erp_order_b")
+
+    fx = fx_rates()
+    if order:
+        rows_a, _ = run_erp_cascade(order, targets, rules, baskets, fx, rounds)
+        df_a = pd.DataFrame(rows_a)
+
+        st.subheader("3. Results")
+        if compare and order_b:
+            rows_b, _ = run_erp_cascade(order_b, targets, rules, baskets, fx, rounds)
+            df_b = pd.DataFrame(rows_b)
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Sequence A: mean erosion", f"{df_a['Erosion vs target (%)'].mean():.1f}%")
+            k2.metric("Sequence B: mean erosion", f"{df_b['Erosion vs target (%)'].mean():.1f}%")
+            k3.metric("Sum of final prices, B − A (EUR)",
+                      f"{df_b['Final (EUR)'].sum() - df_a['Final (EUR)'].sum():,.0f}")
+            st.caption("Unweighted by volume — a real comparison would weight each market by expected patients and launch timing.")
+            tab_a, tab_b = st.tabs(["Sequence A", "Sequence B"])
+            with tab_a:
+                st.dataframe(df_a, hide_index=True, use_container_width=True)
+            with tab_b:
+                st.dataframe(df_b, hide_index=True, use_container_width=True)
         else:
-            refs = [available.get(r, BASE_PRICES.get(r, 2500)) for r in basket]
-            pool = refs + [launch_price]
-            if rule == "Lowest":
-                p = min(pool)
-            elif rule == "Average of all":
-                p = np.mean(pool)
-            else:
-                p = np.mean(sorted(pool)[:3])
-        rows.append({"Country": c, "Resulting Price": round(p, 0), "vs Base": round(p - BASE_PRICES.get(c, 2500), 0)})
-        available[c] = p
+            st.dataframe(df_a, hide_index=True, use_container_width=True)
 
-    df = pd.DataFrame(rows)
-    st.dataframe(df)
-    fig = px.bar(df, x="Country", y="Resulting Price", color_discrete_sequence=["#1e3a8a"])
-    fig.update_layout(plot_bgcolor="white", paper_bgcolor="white")
-    st.plotly_chart(fig, use_container_width=True)
+        chart_df = df_a.melt(id_vars="Country", value_vars=["Target (EUR)", "Final (EUR)"],
+                             var_name="Price", value_name="EUR")
+        fig = px.bar(chart_df, x="Country", y="EUR", color="Price", barmode="group",
+                     title="Target vs final list price, converted to EUR (sequence A)",
+                     color_discrete_sequence=["#94a3b8", "#1e3a8a"])
+        fig.update_layout(plot_bgcolor="white", paper_bgcolor="white")
+        st.plotly_chart(fig, use_container_width=True)
+        st.caption(f"Converted at sidebar exchange rates (default: {FX_SOURCE}). "
+                   "Exchange-rate moves alone can change reference prices — try editing them.")
 
 elif module == "🚀 Launch Sequencing Sketch":
     st.header("Launch Sequencing Sketch")
-    st.write("Heuristic ranking by willingness-to-pay proxy.")
+    st.write("Heuristic ranking by willingness-to-pay proxy (upper threshold, converted to EUR).")
+    st.caption("To test how launch order changes prices under ERP, use the ERP Cascade Simulator's sequence comparison.")
     order = st.multiselect("Proposed launch order", COUNTRIES,
                            default=["US", "England (NICE)", "Canada (CDA)", "France (HAS/CEPS)", "Germany (G-BA)"])
     if order:
-        rank = {c: (THRESHOLDS[c]["high"] or 50000) / 1000 for c in order}
-        ranked = sorted(rank.items(), key=lambda x: x[1], reverse=True)
-        st.dataframe(pd.DataFrame(ranked, columns=["Country", "WTP Proxy (k)"]))
+        rows = []
+        for c in order:
+            t = THRESHOLDS[c]
+            high_eur = convert(t["high"], t["currency"], "EUR") if t["high"] else None
+            rows.append({
+                "Country": c,
+                "Upper threshold (local)": fmt_money(t["high"], t["currency"]),
+                "WTP proxy (k EUR/QALY)": round(high_eur / 1000, 1) if high_eur else None,
+            })
+        ranked = pd.DataFrame(rows).sort_values("WTP proxy (k EUR/QALY)", ascending=False, na_position="last")
+        st.dataframe(ranked, hide_index=True, use_container_width=True)
+        st.caption("Markets with no explicit threshold are listed last, not ranked — their willingness to pay is set by negotiation.")
         st.info("In real work also weigh reference-basket exposure, volume, competitive timing, and confidential net-price corridors.")
 
 elif module == "🤖 Payer Objection Simulator":
