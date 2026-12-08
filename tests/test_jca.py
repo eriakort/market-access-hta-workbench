@@ -1,5 +1,5 @@
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -8,6 +8,9 @@ from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import REPO_ROOT, app  # noqa: E402
+
+# Dates are entered in local time; CI runs in UTC, so allow one day of clock difference.
+CLOCK_TOLERANCE = timedelta(days=1)
 
 
 def requests(rows):
@@ -92,7 +95,7 @@ def test_jca_facts_are_sourced_and_dated():
     assert set(facts["topic"]) <= {"Scope", "Process", "Timeline", "Experience"}
     for _, r in facts.iterrows():
         assert r["source_url"].startswith("https://"), r["fact"]
-        assert date.fromisoformat(r["last_verified"]) <= date.today()
+        assert date.fromisoformat(r["last_verified"]) <= date.today() + CLOCK_TOLERANCE
 
 
 # ---------- Module ----------

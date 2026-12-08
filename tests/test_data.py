@@ -5,7 +5,7 @@ instead of failing in front of a user.
 """
 import shutil
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -13,6 +13,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import REPO_ROOT, app  # noqa: E402
+
+# Dates are entered in local time; CI runs in UTC, so allow one day of clock difference.
+CLOCK_TOLERANCE = timedelta(days=1)
 
 DATA = REPO_ROOT / "data"
 
@@ -42,7 +45,7 @@ def test_one_row_per_market(markets, thresholds):
 def test_dates_are_iso_and_not_in_the_future(markets, col):
     for value in markets[col]:
         if value:
-            assert date.fromisoformat(value) <= date.today(), value
+            assert date.fromisoformat(value) <= date.today() + CLOCK_TOLERANCE, value
 
 
 def test_verified_rows_have_a_source_and_date(markets):
