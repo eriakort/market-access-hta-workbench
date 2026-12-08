@@ -187,6 +187,80 @@ def describe_required_discount(fraction):
     return f"{(1 - fraction) * 100:.1f}%"
 
 
+# ---------- EU JCA: PICO consolidation and evidence-gap mapping ----------
+COMPARATOR_EVIDENCE = ["Head-to-head RCT", "Indirect comparison feasible", "No comparative evidence"]
+POPULATION_EVIDENCE = ["Full trial population / pre-specified subgroup", "Post-hoc subgroup", "Not studied"]
+PICO_STATUSES = [
+    "Direct evidence",
+    "Direct, post-hoc subgroup",
+    "Indirect comparison needed",
+    "Indirect + post-hoc subgroup",
+    "Evidence gap",
+]
+
+
+def _norm(text):
+    return " ".join(str(text).split()).casefold()
+
+
+def consolidate_picos(requests):
+    """Merge Member State requests into unique population x comparator PICOs.
+
+    requests: DataFrame with columns 'Member state', 'Population', 'Comparator'.
+    Matching ignores case and extra spaces; the first spelling is kept.
+    Rows with a blank population or comparator are ignored.
+    Returns one row per PICO, most-requested first.
+    """
+    cols = ["PICO", "Population", "Comparator", "Requested by", "No. of Member States"]
+    df = requests.copy()
+    for c in ("Member state", "Population", "Comparator"):
+        df[c] = df[c].fillna("").astype(str).str.strip()
+    df = df[(df["Population"] != "") & (df["Comparator"] != "")]
+    if df.empty:
+        return pd.DataFrame(columns=cols)
+    df["_p"] = df["Population"].map(_norm)
+    df["_c"] = df["Comparator"].map(_norm)
+    rows = []
+    for (_, _), g in df.groupby(["_p", "_c"], sort=False):
+        states = sorted({s for s in g["Member state"] if s})
+        rows.append({
+            "Population": g["Population"].iloc[0],
+            "Comparator": g["Comparator"].iloc[0],
+            "Requested by": ", ".join(states),
+            "No. of Member States": len(states),
+        })
+    out = pd.DataFrame(rows).sort_values(["No. of Member States", "Population", "Comparator"],
+                                         ascending=[False, True, True], kind="stable").reset_index(drop=True)
+    out.insert(0, "PICO", [f"PICO {i}" for i in range(1, len(out) + 1)])
+    return out[cols]
+
+
+def classify_pico(comparator_evidence, population_evidence):
+    """Evidence status of one PICO from what the evidence package holds."""
+    if comparator_evidence == "No comparative evidence" or population_evidence == "Not studied":
+        return "Evidence gap"
+    post_hoc = population_evidence == "Post-hoc subgroup"
+    if comparator_evidence == "Head-to-head RCT":
+        return "Direct, post-hoc subgroup" if post_hoc else "Direct evidence"
+    if comparator_evidence == "Indirect comparison feasible":
+        return "Indirect + post-hoc subgroup" if post_hoc else "Indirect comparison needed"
+    raise ValueError(f"Unknown comparator evidence: {comparator_evidence}")
+
+
+def evidence_matrix(picos, comparator_evidence, population_evidence):
+    """Add an evidence status to each PICO. Unlisted comparators/populations count as no evidence."""
+    out = picos.copy()
+    out["Comparator evidence"] = [comparator_evidence.get(_norm(c), "No comparative evidence") for c in out["Comparator"]]
+    out["Population evidence"] = [population_evidence.get(_norm(p), "Not studied") for p in out["Population"]]
+    out["Status"] = [classify_pico(c, p) for c, p in zip(out["Comparator evidence"], out["Population evidence"])]
+    return out
+
+
+def status_counts(matrix):
+    counts = matrix["Status"].value_counts() if len(matrix) else pd.Series(dtype=int)
+    return {s: int(counts.get(s, 0)) for s in PICO_STATUSES}
+
+
 # ---------- ERP rules (simplified teaching defaults, NOT a statement of current law) ----------
 SHORT = {
     "US": "US", "England (NICE)": "ENG", "Scotland (SMC)": "SCO", "Canada (CDA)": "CAN",
@@ -352,6 +426,21 @@ THRESHOLDS = {
     for _, r in THRESHOLDS_DF.iterrows()
 }
 
+
+
+@st.cache_data
+def load_jca_facts(path_str, mtime_ns):
+    """Sourced JCA facts shown in the EU JCA module (data/jca_facts.csv)."""
+    df = pd.read_csv(path_str, dtype=str, keep_default_na=False)
+    required = {"topic", "fact", "source_title", "source_url", "last_verified"}
+    if not required <= set(df.columns):
+        raise ValueError(f"jca_facts.csv: missing columns {sorted(required - set(df.columns))}")
+    return df
+
+
+_JCA_PATH = DATA_DIR / "jca_facts.csv"
+JCA_FACTS = load_jca_facts(str(_JCA_PATH), _JCA_PATH.stat().st_mtime_ns)
+
 # ---------- Sidebar ----------
 with st.sidebar:
     st.markdown("### 🧭 Navigation")
@@ -365,6 +454,7 @@ with st.sidebar:
             "📊 BIM Simulator",
             "🌍 ERP Cascade Simulator",
             "🚀 Launch Sequencing Sketch",
+            "🇪🇺 EU JCA & PICO Scoping",
             "🤖 Payer Objection Simulator"
         ],
         label_visibility="collapsed"
@@ -397,8 +487,11 @@ if module == "🏠 Home & Learning Path":
         **3. Near-term Affordability**  
         BIM / PMPM matters more than lifetime ICER for many payers.
 
-        **4. Global Interdependence**  
+        **4. Global Interdependence**
         ERP cascades and launch sequencing can destroy value overnight.
+
+        **5. EU Joint Clinical Assessment**
+        One EU clinical scope, many Member State PICOs — anticipate them before the dossier clock starts.
         """)
     st.markdown('</div>', unsafe_allow_html=True)
     st.success("Start with the **Missions** module — each exercise uses the tools on the left.")
@@ -516,6 +609,19 @@ elif module == "🎯 Missions / Practice Projects":
                 "Note residual risk if response rates are lower in real world."
             ],
             "public_source": "Real MEAs used for Zolgensma and other gene therapies in several European markets"
+        },
+        "11. EU JCA: Anticipate the PICOs Before They Find You": {
+            "type": "Simulated (EU HTA Regulation)",
+            "goal": "Predict the PICO scope for a new oncology medicine and show which questions your evidence can answer — before the 100-day dossier clock starts.",
+            "steps": [
+                "Open EU JCA & PICO Scoping and read 'JCA in brief' — especially what happened in the first JCA.",
+                "In the simulator, keep the default requests and note how 12 requests became fewer PICOs. Which requests merged, and which almost merged but didn't?",
+                "Add two plausible requests of your own (e.g. a biomarker subgroup or a different comparator) and see how the scope grows.",
+                "Set the evidence package honestly. How many PICOs have direct evidence, how many need an indirect comparison, how many are gaps?",
+                "Write a one-page JCA evidence plan: indirect comparisons to start now, gaps you will acknowledge, and the Member States most exposed to each gap.",
+                "Link back to Mission 8: how would the G-BA comparator challenge look once a JCA report exists?"
+            ],
+            "public_source": "Implementing Regulation (EU) 2024/1381; first JCA report (tovorafenib, 2026); published PICO simulations"
         }
     }
 
@@ -856,6 +962,142 @@ elif module == "🚀 Launch Sequencing Sketch":
         st.dataframe(ranked, hide_index=True, use_container_width=True)
         st.caption("Markets with no explicit threshold are listed last, not ranked — their willingness to pay is set by negotiation.")
         st.info("In real work also weigh reference-basket exposure, volume, competitive timing, and confidential net-price corridors.")
+
+elif module == "🇪🇺 EU JCA & PICO Scoping":
+    st.header("EU Joint Clinical Assessment & PICO Scoping")
+    st.info(
+        "Under the EU HTA Regulation, one EU-level clinical assessment replaces national clinical reviews for "
+        "medicines in scope. Its questions are PICOs requested by Member States — and they multiply fast. "
+        "Anticipating them, and knowing which ones your evidence can answer, is now a core market access skill."
+    )
+    tab_brief, tab_sim = st.tabs(["📚 JCA in brief", "🧩 PICO scoping simulator"])
+
+    with tab_brief:
+        st.caption("Each fact links to its source. Tirzepatide for obesity is outside JCA scope — it was authorised "
+                   "before 2025 and is neither oncology nor an ATMP — so this module uses a hypothetical oncology case.")
+        for topic in ["Scope", "Process", "Timeline", "Experience"]:
+            st.markdown(f"**{topic}**")
+            sub = JCA_FACTS[JCA_FACTS["topic"] == topic]
+            st.dataframe(
+                sub[["fact", "source_title", "source_url", "last_verified"]].rename(columns={
+                    "fact": "What to know", "source_title": "Source", "source_url": "Link",
+                    "last_verified": "Last verified"}),
+                hide_index=True, use_container_width=True,
+                column_config={"Link": st.column_config.LinkColumn("Link", display_text="open")},
+            )
+
+    with tab_sim:
+        st.write(
+            "Work through a hypothetical case: list what each Member State is likely to ask for, see how the "
+            "requests consolidate into PICOs, then map your evidence package against them."
+        )
+        st.warning("Default requests are invented for teaching. Member States are anonymised and do not represent "
+                   "any real country's standard of care.")
+
+        st.subheader("1. Product")
+        p1, p2 = st.columns(2)
+        intervention = p1.text_input("Intervention", "Drug X (hypothetical PD-1 inhibitor)")
+        indication = p2.text_input("Indication", "Metastatic NSCLC, second line after platinum-based chemotherapy")
+
+        st.subheader("2. Member State PICO requests")
+        st.caption("One row per population × comparator a Member State would ask for. Add, edit or delete rows.")
+        default_requests = pd.DataFrame([
+            ("MS01", "All second-line patients", "Docetaxel"),
+            ("MS02", "All second-line patients", "Docetaxel"),
+            ("MS03", "All second-line patients", "Docetaxel"),
+            ("MS04", "Non-squamous histology", "Docetaxel + nintedanib"),
+            ("MS05", "Non-squamous histology", "Docetaxel + nintedanib"),
+            ("MS06", "All second-line patients", "Docetaxel + ramucirumab"),
+            ("MS07", "Non-squamous histology", "Pemetrexed"),
+            ("MS08", "Squamous histology", "Docetaxel"),
+            ("MS09", "PD-L1 ≥50%", "Docetaxel"),
+            ("MS10", "Prior immunotherapy", "Docetaxel"),
+            ("MS11", "Prior immunotherapy", "Best supportive care"),
+            ("MS12", "All second-line patients", "docetaxel"),
+        ], columns=["Member state", "Population", "Comparator"])
+        requests = st.data_editor(default_requests, num_rows="dynamic", hide_index=True,
+                                  use_container_width=True, key="jca_requests")
+
+        picos = consolidate_picos(requests)
+        n_requests = int(((requests["Population"].fillna("").astype(str).str.strip() != "")
+                          & (requests["Comparator"].fillna("").astype(str).str.strip() != "")).sum())
+        n_states = requests["Member state"].fillna("").astype(str).str.strip().replace("", np.nan).nunique()
+
+        st.subheader("3. Consolidated scope")
+        k1, k2, k3 = st.columns(3)
+        k1.metric("Requests", n_requests)
+        k2.metric("Member States", n_states)
+        k3.metric("Consolidated PICOs", len(picos))
+        st.dataframe(picos, hide_index=True, use_container_width=True)
+        st.caption("Requests merge only when both population and comparator match (case and spacing ignored). "
+                   "Outcomes are assumed common to all PICOs here; in a real scope, extra outcome requests can "
+                   "add further questions.")
+
+        if len(picos):
+            st.subheader("4. Your evidence package")
+            st.caption(f"What does the evidence for {intervention} contain?")
+            e1, e2 = st.columns(2)
+            comp_defaults = {"docetaxel": "Head-to-head RCT",
+                             "docetaxel + nintedanib": "Indirect comparison feasible",
+                             "docetaxel + ramucirumab": "Indirect comparison feasible"}
+            pop_defaults = {"all second-line patients": POPULATION_EVIDENCE[0],
+                            "non-squamous histology": POPULATION_EVIDENCE[0],
+                            "squamous histology": POPULATION_EVIDENCE[0],
+                            "pd-l1 ≥50%": POPULATION_EVIDENCE[0],
+                            "prior immunotherapy": "Post-hoc subgroup"}
+            comps = list(dict.fromkeys(picos["Comparator"]))
+            pops = list(dict.fromkeys(picos["Population"]))
+            comp_df = pd.DataFrame({"Comparator": comps,
+                                    "Evidence": [comp_defaults.get(_norm(c), "No comparative evidence") for c in comps]})
+            pop_df = pd.DataFrame({"Population": pops,
+                                   "Evidence": [pop_defaults.get(_norm(p), "Not studied") for p in pops]})
+            with e1:
+                comp_ed = st.data_editor(
+                    comp_df, hide_index=True, use_container_width=True, disabled=["Comparator"],
+                    key="jca_comp_" + "|".join(comps),
+                    column_config={"Evidence": st.column_config.SelectboxColumn(
+                        "Comparative evidence", options=COMPARATOR_EVIDENCE, required=True)})
+            with e2:
+                pop_ed = st.data_editor(
+                    pop_df, hide_index=True, use_container_width=True, disabled=["Population"],
+                    key="jca_pop_" + "|".join(pops),
+                    column_config={"Evidence": st.column_config.SelectboxColumn(
+                        "Population evidence", options=POPULATION_EVIDENCE, required=True)})
+
+            matrix = evidence_matrix(
+                picos,
+                {_norm(c): e for c, e in zip(comp_ed["Comparator"], comp_ed["Evidence"])},
+                {_norm(p): e for p, e in zip(pop_ed["Population"], pop_ed["Evidence"])},
+            )
+            counts = status_counts(matrix)
+
+            st.subheader("5. Evidence-gap map")
+            g1, g2, g3 = st.columns(3)
+            g1.metric("Direct evidence", counts["Direct evidence"] + counts["Direct, post-hoc subgroup"])
+            g2.metric("Need an indirect comparison", counts["Indirect comparison needed"] + counts["Indirect + post-hoc subgroup"])
+            g3.metric("Evidence gaps", counts["Evidence gap"])
+            st.dataframe(matrix[["PICO", "Population", "Comparator", "No. of Member States",
+                                 "Comparator evidence", "Population evidence", "Status"]],
+                         hide_index=True, use_container_width=True)
+            chart = pd.DataFrame({"Status": list(counts), "PICOs": list(counts.values())})
+            fig = px.bar(chart, x="PICOs", y="Status", orientation="h", title=f"{indication}: PICOs by evidence status",
+                         color_discrete_sequence=["#0e7490"])
+            fig.update_layout(plot_bgcolor="white", paper_bgcolor="white", yaxis={"categoryorder": "array",
+                              "categoryarray": list(reversed(PICO_STATUSES))})
+            st.plotly_chart(fig, use_container_width=True)
+
+            with st.expander("Questions to work through"):
+                st.markdown(
+                    "- Which gaps could you still close before the dossier is due — and which can't be closed in "
+                    "100 days at all?\n"
+                    "- For each indirect comparison: is there a connected network, and are the trial populations "
+                    "similar enough? What would an assessor criticise?\n"
+                    "- A PICO requested by one Member State still has to be answered. Which Member States does each "
+                    "gap affect, and what does that mean for national pricing there?\n"
+                    "- Post-hoc subgroups are answerable but low certainty. How would you present them honestly?\n"
+                    "- If you could have changed the pivotal trial three years ago, what single change would close "
+                    "the most PICOs?"
+                )
 
 elif module == "🤖 Payer Objection Simulator":
     st.header("Payer Objection Simulator")

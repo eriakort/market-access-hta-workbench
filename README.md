@@ -13,6 +13,7 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 - **BIM Simulator** – Interactive near-term budget impact / PMPM with uptake, discounts, and optional cost offsets.
 - **ERP Cascade Simulator** – Model external reference pricing domino effects.
 - **Launch Sequencing Sketch** – Simple heuristic for ordering markets.
+- **EU JCA & PICO Scoping** – Sourced brief on the EU Joint Clinical Assessment (scope, timelines, first reports) and a simulator: enter Member State PICO requests, see them consolidate, and map your evidence package to find direct evidence, indirect comparisons needed and gaps.
 - **Payer Objection Simulator** – Rule-based practice for common HTA challenges.
 
 ## Quick Start
@@ -26,7 +27,7 @@ streamlit run app.py
 
 ## Policy data
 
-Market status and thresholds live in `data/hta_markets.csv` and `data/thresholds.csv`, not in the code. Every row has:
+Market status and thresholds live in `data/hta_markets.csv` and `data/thresholds.csv`, and the JCA facts in `data/jca_facts.csv` — not in the code. Every row has:
 
 - `source_title` / `source_url` – where the information comes from
 - `status_as_of` – the date the status refers to
