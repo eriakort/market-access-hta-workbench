@@ -140,6 +140,53 @@ def fmt_money(amount, cur, decimals=0):
     return f"{amount:,.{decimals}f} {cur}"
 
 
+# ---------- NICE severity modifier (methods manual 2022; unchanged by the 2026 threshold change) ----------
+SEVERITY_WEIGHTS = [1.0, 1.2, 1.7]
+
+
+def qaly_shortfall(gen_pop_qalys, current_care_qalys):
+    """Absolute and proportional QALY shortfall (both inputs discounted at 3.5%)."""
+    absolute = gen_pop_qalys - current_care_qalys
+    proportional = absolute / gen_pop_qalys if gen_pop_qalys > 0 else 0.0
+    return absolute, proportional
+
+
+def severity_weight(absolute, proportional):
+    """NICE QALY weight: the higher of the weights implied by AS and PS.
+
+    x1.7 if PS >= 0.95 or AS >= 18; x1.2 if PS >= 0.85 or AS >= 12; else x1.0.
+    """
+    if proportional >= 0.95 or absolute >= 18:
+        return 1.7
+    if proportional >= 0.85 or absolute >= 12:
+        return 1.2
+    return 1.0
+
+
+# ---------- Price-to-threshold solver ----------
+def max_price_fraction(threshold, d_qalys, weight, drug_cost_list, other_costs):
+    """Largest net/list price ratio at which ICER <= threshold.
+
+    Incremental cost = drug_cost_list * f + other_costs, with QALYs weighted by `weight`.
+    Solves drug_cost_list * f + other_costs = threshold * d_qalys * weight for f.
+    Returns None if drug_cost_list <= 0 (price does not drive the ICER).
+    A result <= 0 means not cost-effective even at a zero price; >= 1 means no discount needed.
+    """
+    if drug_cost_list <= 0:
+        return None
+    return (threshold * d_qalys * weight - other_costs) / drug_cost_list
+
+
+def describe_required_discount(fraction):
+    if fraction is None:
+        return "—"
+    if fraction <= 0:
+        return "Not cost-effective at any price"
+    if fraction >= 1:
+        return "None needed"
+    return f"{(1 - fraction) * 100:.1f}%"
+
+
 # ---------- ERP rules (simplified teaching defaults, NOT a statement of current law) ----------
 SHORT = {
     "US": "US", "England (NICE)": "ENG", "Scotland (SMC)": "SCO", "Canada (CDA)": "CAN",
@@ -430,9 +477,10 @@ elif module == "🎯 Missions / Practice Projects":
             "type": "Realistic Hypothetical (Oncology)",
             "goal": "Show how NICE’s severity modifier (1.2x or 1.7x QALY weight) can bring a high list-price CAR-T below the £35k threshold after discount.",
             "steps": [
-                "Assume 4.5 undiscounted QALYs gained, 70% of patients meet severity criteria.",
-                "Use ICER Calculator with weighted QALYs.",
-                "Test 40–60% confidential discount.",
+                "In the ICER Calculator (GBP), assume 4.5 discounted incremental QALYs, £300,000 incremental drug cost at list price and £40,000 other incremental costs.",
+                "Calculate severity from QALY shortfall: general-population QALYs 12, QALYs on current care 1.0. Which weight applies, and was it absolute or proportional shortfall that triggered it?",
+                "Read off the discount needed to reach £35k/QALY with and without the modifier. How much list price does the modifier 'buy'?",
+                "If only some patients are severe, NICE would expect them modelled as a separate subgroup — explain how that changes your pricing strategy.",
                 "Note residual budget-impact risk and propose a payment-by-results scheme."
             ],
             "public_source": "NICE severity modifier guidance; public CAR-T appraisals (e.g., Kymriah, Yescarta style cases)"
@@ -520,51 +568,129 @@ elif module == "📋 HTA Comparator (9 Markets)":
 
 elif module == "💰 Price Threshold & ICER Calculator":
     st.header("Price Threshold & ICER Calculator")
-    st.info("Compare a calculated ICER against country-specific benchmarks.")
+    st.info(
+        "Compare an ICER against country benchmarks, apply NICE's severity modifier, and solve for the "
+        "price (confidential discount) that reaches each threshold."
+    )
 
+    st.subheader("1. Inputs (per patient, discounted, lifetime)")
     col1, col2 = st.columns(2)
     with col1:
-        qaly_gain = st.number_input("Incremental QALYs (lifetime)", value=0.8, min_value=0.1, step=0.1)
-        input_cur = st.selectbox("Currency of incremental cost", CURRENCIES, index=CURRENCIES.index("GBP"))
-        incr_cost = st.number_input(f"Incremental cost ({input_cur})", value=20000, step=1000)
+        input_cur = st.selectbox("Currency of costs", CURRENCIES, index=CURRENCIES.index("GBP"))
+        qaly_gain = st.number_input("Incremental QALYs (discounted)", value=0.8, min_value=0.01, step=0.1)
+        annual_list = st.number_input(f"Annual list price of the drug ({input_cur}) — optional, for the price view",
+                                      value=2500.0, min_value=0.0, step=100.0)
     with col2:
-        selected = st.multiselect("Compare against", COUNTRIES, default=["England (NICE)", "Canada (CDA)", "US", "Ireland (NCPE)"])
+        drug_cost_list = st.number_input(
+            f"Incremental drug acquisition cost at LIST price ({input_cur})", value=30000.0, step=1000.0,
+            help="Discounted lifetime drug cost of the new treatment minus the comparator's drug cost, at list price. "
+                 "This is the part of the incremental cost that the price controls.")
+        other_costs = st.number_input(
+            f"Other incremental costs ({input_cur})", value=-2500.0, step=500.0,
+            help="Administration, monitoring, adverse events, minus offsets from avoided events. Can be negative.")
+        discount = st.slider("Current confidential discount off list (%)", 0, 100, 25)
 
-    if qaly_gain > 0:
-        icer = incr_cost / qaly_gain
-        st.metric("Resulting ICER", f"{icer:,.0f} {input_cur} / QALY")
+    st.subheader("2. NICE severity modifier (England)")
+    sev_mode = st.radio("Severity weight", ["None (×1.0)", "Choose a weight", "Calculate from QALY shortfall"],
+                        horizontal=True)
+    weight = 1.0
+    if sev_mode == "Choose a weight":
+        weight = st.select_slider("QALY weight", options=SEVERITY_WEIGHTS, value=1.2)
+    elif sev_mode == "Calculate from QALY shortfall":
+        s1, s2, s3 = st.columns(3)
+        gen_q = s1.number_input("General-population QALYs remaining (discounted)", value=15.0, min_value=0.1, step=0.5,
+                                help="Expected remaining QALYs for people of the same age and sex without the condition.")
+        cur_q = s2.number_input("QALYs with the condition on current care (discounted)", value=5.0, min_value=0.0, step=0.5)
+        a_short, p_short = qaly_shortfall(gen_q, cur_q)
+        weight = severity_weight(a_short, p_short)
+        s3.metric("Severity weight", f"×{weight}", help=f"Absolute shortfall {a_short:.2f}; proportional shortfall {p_short:.3f}")
+        st.caption(f"Absolute shortfall = {a_short:.2f} QALYs · proportional shortfall = {p_short:.3f}. "
+                   "×1.2 if PS ≥ 0.85 or AS ≥ 12; ×1.7 if PS ≥ 0.95 or AS ≥ 18; the higher weight applies. "
+                   "NICE uses a 3.5% discount rate for these calculations.")
+    st.caption("The weight multiplies incremental QALYs and is applied to England (NICE) only. NICE applies it to the "
+               "population being appraised — if only some patients are severe, model them as a separate subgroup. "
+               "SMC and other bodies use different approaches.")
 
-        results = []
-        for c in selected:
-            t = THRESHOLDS[c]
-            local_cur = t["currency"]
-            icer_local = convert(icer, input_cur, local_cur)
-            if t["low"] is None:
-                status = "Negotiation / no fixed threshold"
-            elif icer_local <= t["low"]:
+    selected = st.multiselect("Compare against", COUNTRIES,
+                              default=["England (NICE)", "Canada (CDA)", "US", "Ireland (NCPE)"])
+
+    net_fraction = 1 - discount / 100
+    incr_cost = drug_cost_list * net_fraction + other_costs
+    icer = incr_cost / qaly_gain
+
+    def weight_for(country):
+        return weight if country == "England (NICE)" else 1.0
+
+    st.subheader("3. Results")
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Incremental cost at current discount", fmt_money(incr_cost, input_cur))
+    m2.metric("ICER (unweighted)", f"{icer:,.0f} {input_cur} / QALY")
+    if weight != 1.0:
+        m3.metric(f"ICER with ×{weight} QALY weight (NICE)", f"{incr_cost / (qaly_gain * weight):,.0f} {input_cur} / QALY")
+
+    results = []
+    for c in selected:
+        t = THRESHOLDS[c]
+        local_cur = t["currency"]
+        w = weight_for(c)
+        icer_local = convert(icer / w, input_cur, local_cur)
+        row = {"Country": c, "QALY weight": f"×{w}",
+               "ICER (local)": fmt_money(icer_local, local_cur)}
+        if t["low"] is None:
+            row.update({"Threshold range (local)": "—", "ICER status": "Negotiation / no fixed threshold",
+                        "Discount needed (lower threshold)": "—", "Discount needed (upper threshold)": "—",
+                        "Max net annual price at upper (local)": "—"})
+        else:
+            if icer_local <= t["low"]:
                 status = "Likely cost-effective"
             elif icer_local <= t["high"]:
                 status = "Borderline / other factors matter"
             else:
                 status = "Likely above threshold"
-            if t["low"] is None:
-                thr = "—"
-            else:
-                thr = f"{t['low']:,} – {t['high']:,} {local_cur}"
-            results.append({
-                "Country": c,
-                "ICER in local currency": fmt_money(icer_local, local_cur),
-                "Threshold range (local)": thr,
+            f_low = max_price_fraction(convert(t["low"], local_cur, input_cur), qaly_gain, w, drug_cost_list, other_costs)
+            f_high = max_price_fraction(convert(t["high"], local_cur, input_cur), qaly_gain, w, drug_cost_list, other_costs)
+            max_annual = None
+            if f_high is not None and f_high > 0 and annual_list > 0:
+                max_annual = convert(annual_list * f_high, input_cur, local_cur)
+            row.update({
+                "Threshold range (local)": f"{t['low']:,} – {t['high']:,} {local_cur}",
                 "ICER status": status,
-                "Note": t["note"],
-                "Threshold verified": t["verified"],
+                "Discount needed (lower threshold)": describe_required_discount(f_low),
+                "Discount needed (upper threshold)": describe_required_discount(f_high),
+                "Max net annual price at upper (local)": fmt_money(max_annual, local_cur),
             })
-        st.dataframe(pd.DataFrame(results), use_container_width=True)
-        st.caption(
-            "ICER converted at market exchange rates (sidebar). HTA bodies judge costs in "
-            "local currency and local unit costs, so in a real submission the incremental cost "
-            "itself would differ by country — conversion only shows where one number lands."
-        )
+        row.update({"Note": t["note"], "Threshold verified": t["verified"]})
+        results.append(row)
+    if results:
+        st.dataframe(pd.DataFrame(results), hide_index=True, use_container_width=True)
+    st.caption(
+        "Discounts are off list price and assume the drug cost scales with price while other costs stay fixed. "
+        "A max price above the list price shows pricing headroom at that threshold. "
+        "'Not cost-effective at any price' means the other incremental costs alone exceed the threshold value of "
+        "the QALY gain. Costs are converted at sidebar exchange rates; real submissions use local unit costs."
+    )
+
+    st.subheader("4. ICER vs discount")
+    chart_markets = [c for c in selected if THRESHOLDS[c]["low"] is not None]
+    if chart_markets:
+        cm = st.selectbox("Market", chart_markets, index=0)
+        t = THRESHOLDS[cm]
+        w = weight_for(cm)
+        grid = np.linspace(0, 100, 101)
+        icers = [convert((drug_cost_list * (1 - d / 100) + other_costs) / (qaly_gain * w), input_cur, t["currency"])
+                 for d in grid]
+        curve = pd.DataFrame({"Discount (%)": grid, f"ICER ({t['currency']}/QALY)": icers})
+        fig = px.line(curve, x="Discount (%)", y=f"ICER ({t['currency']}/QALY)",
+                      title=f"{cm}: ICER by confidential discount" + (f" (QALYs ×{w})" if w != 1.0 else ""),
+                      color_discrete_sequence=["#1e3a8a"])
+        fig.add_hrect(y0=t["low"], y1=t["high"], fillcolor="#0e7490", opacity=0.12, line_width=0,
+                      annotation_text="threshold range", annotation_position="top left")
+        fig.add_vline(x=discount, line_dash="dash", line_color="#64748b",
+                      annotation_text="current discount", annotation_position="top right")
+        fig.update_layout(plot_bgcolor="white", paper_bgcolor="white")
+        st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.caption("Select at least one market with an explicit threshold to see the chart.")
 
 elif module == "📊 BIM Simulator":
     st.header("Interactive Budget Impact Model")

@@ -9,7 +9,7 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 ## Modules
 
 - **HTA Comparator** – Same clinical package mapped to 9 different payer systems (status, eligibility, thresholds, restrictions).
-- **Price Threshold & ICER Calculator** – Compare a calculated ICER against country-specific benchmarks (or note where none exist).
+- **Price Threshold & ICER Calculator** – Compare an ICER against country benchmarks, apply NICE's severity modifier (×1.2 / ×1.7 from absolute or proportional QALY shortfall), and solve for the confidential discount and maximum net price that reach each threshold.
 - **BIM Simulator** – Interactive near-term budget impact / PMPM with uptake, discounts, and optional cost offsets.
 - **ERP Cascade Simulator** – Model external reference pricing domino effects.
 - **Launch Sequencing Sketch** – Simple heuristic for ordering markets.
