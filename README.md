@@ -24,4 +24,12 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
+## Currencies
+
+Prices and thresholds are held in each market's local currency (USD, GBP, CAD, EUR) and converted via EUR. Default exchange rates are Banque de France daily parities for 4 Dec 2026; edit them in the sidebar (💱 Exchange rates) to test FX sensitivity.
+
+## ERP rules
+
+The ERP Cascade Simulator uses a per-country rules table (basket + rule + target list price) and a launch order. Defaults are simplified teaching assumptions, not a statement of current law — edit them to match your own research.
+
 All calculations are transparent and fully editable. Data is illustrative based on public HTA reports (2024–2026) and should be updated with your own research or local sources.
