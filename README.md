@@ -43,4 +43,13 @@ Prices and thresholds are held in each market's local currency (USD, GBP, CAD, E
 
 The ERP Cascade Simulator uses a per-country rules table (basket + rule + target list price) and a launch order. Defaults are simplified teaching assumptions, not a statement of current law — edit them to match your own research.
 
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The suite covers currency conversion, the ERP cascade, the policy data files (format, dates, sources, loader validation) and a smoke test that renders every module. GitHub Actions runs it on Python 3.10 and 3.12 for every push and pull request to `main`.
+
 All calculations are transparent and fully editable. Data is illustrative based on public HTA reports (2024–2026) and should be updated with your own research or local sources.
