@@ -18,7 +18,7 @@ from ma.evidence import (
     score_search,
     triage,
 )
-from ma.ui import inject_css, page_header, pill_html, section_title, tile_html
+from ma.ui import page_header, pill_html, section_title, tile_html
 
 # A small tagged corpus: real-world-shaped abstracts, some eligible, some not.
 # The exercise is to write a strategy that finds every eligible study without
@@ -306,7 +306,6 @@ def _itc_tab():
 
 
 def render(go_to=None):
-    inject_css()
     page_header(
         "Analyse · Evidence synthesis",
         "Evidence synthesis lab",
