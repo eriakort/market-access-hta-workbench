@@ -142,8 +142,8 @@ def _clean_obesity() -> audit.AuditCase:
     case = audit.case_by_key("obesity")
     return replace(
         case,
-        treated=((0.800, 0.100, 0.100), (0.030, 0.870, 0.100), (0.000, 0.000, 1.000)),
-        control=((0.500, 0.385, 0.115), (0.012, 0.888, 0.100), (0.000, 0.000, 1.000)),
+        treated=((0.800, 0.110, 0.090), (0.020, 0.910, 0.070), (0.000, 0.000, 1.000)),
+        control=((0.010, 0.890, 0.100), (0.010, 0.890, 0.100), (0.000, 0.000, 1.000)),
         applies_half_cycle=True,
         cycles=60,
     )
@@ -179,7 +179,7 @@ def test_repair_returns_runnable_models(key):
 def test_repair_normalises_the_offending_row():
     treated, _ = audit.repair(audit.case_by_key("obesity"))
     assert np.isclose(treated.transition[0].sum(), 1.0)
-    assert np.isclose(treated.transition[0][2], 0.115 / 1.080, atol=1e-9)
+    assert np.isclose(treated.transition[0][2], 0.090 / 1.080, atol=1e-9)
 
 
 def test_repair_makes_dead_absorbing():
@@ -194,8 +194,11 @@ def test_repair_converts_annual_rates_to_quarterly():
     dead = treated.index("Dead")
     # The converted death probability from "Progressed" is 1-(1-0.03)^0.25 before renormalising.
     converted = 1 - (1 - 0.03) ** 0.25
+    converted_self = 1 - (1 - 0.97) ** 0.25
     progressed = treated.index("Progressed")
-    assert treated.transition[progressed][dead] == pytest.approx(converted / (0.584 + converted), rel=1e-6)
+    assert treated.transition[progressed][dead] == pytest.approx(
+        converted / (converted_self + converted), rel=1e-6
+    )
 
 
 def test_repair_aligns_discount_rates():
@@ -233,7 +236,9 @@ def test_impact_is_finite_and_explained(key):
     assert np.isfinite(impact.icer_submitted)
     assert np.isfinite(impact.icer_repaired)
     assert impact.note
-    assert impact.status_repaired in {"Cost-effective", "Not cost-effective", "Dominant", "Dominated"}
+    assert impact.status_repaired in {
+        "Cost-effective", "Above threshold", "Dominant", "Dominated", "No health gain"
+    }
 
 
 def test_impact_note_matches_the_direction_of_the_change():
