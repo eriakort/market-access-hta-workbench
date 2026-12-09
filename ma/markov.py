@@ -387,12 +387,16 @@ def compare(treatment: MarkovModel, control: MarkovModel, threshold: float = 30_
 
 @dataclass(frozen=True)
 class Lever:
-    """One parameter moved between two plausible values, applied to a model."""
+    """One parameter moved between two plausible values.
+
+    ``apply(model, value)`` returns a copy of the model with the parameter set to
+    ``value``; the engine calls it twice, once per end of the range.
+    """
 
     label: str
     low: float
     high: float
-    apply: Callable[[MarkovModel], MarkovModel]
+    apply: Callable[[MarkovModel, float], MarkovModel]
     unit: str = ""
 
 
@@ -427,35 +431,11 @@ def one_way_sensitivity(treatment: MarkovModel, control: MarkovModel,
     for lever in levers:
         if np.isclose(lever.low, lever.high):
             continue
-        low = compare(lever.apply(treatment), lever.apply(control), threshold).icer
-        high = compare(lever.apply(treatment), lever.apply(control), threshold).icer
-        # apply() uses the lever's own value, so bind it explicitly per end
-        low = compare(_bind(lever, lever.low)(treatment), _bind(lever, lever.low)(control), threshold).icer
-        high = compare(_bind(lever, lever.high)(treatment), _bind(lever, lever.high)(control), threshold).icer
+        low = compare(lever.apply(treatment, lever.low), lever.apply(control, lever.low), threshold).icer
+        high = compare(lever.apply(treatment, lever.high), lever.apply(control, lever.high), threshold).icer
         bars.append(SensitivityBar(lever.label, lever.low, lever.high, low, high, lever.unit))
     bars.sort(key=lambda b: b.swing, reverse=True)
     return base, bars
-
-
-def _bind(lever: Lever, value: float) -> Callable[[MarkovModel], MarkovModel]:
-    """Fix a lever at one value.
-
-    ``Lever.apply`` is written by callers as ``lambda m: m.with_states(...)`` with
-    the value closed over; this helper lets the engine ask for the low and the
-    high end of the same lever without the caller writing two lambdas.
-    """
-    return lambda model: lever.apply(model, value) if _takes_two(lever) else _with_value(lever, model, value)
-
-
-def _takes_two(lever: Lever) -> bool:
-    try:
-        return lever.apply.__code__.co_argcount == 2  # type: ignore[attr-defined]
-    except AttributeError:  # builtins / partials
-        return False
-
-
-def _with_value(lever: Lever, model: MarkovModel, value: float) -> MarkovModel:
-    raise ValueError("lever.apply must accept (model, value)")
 
 
 def cost_lever(state: str, low: float, high: float, label: str | None = None) -> Lever:
