@@ -299,12 +299,14 @@ QUESTIONS = [
       "Risk that self-pay access widens inequalities; implementation and workforce limits."]),
 ]
 
-# Core bank (above) plus the 50 senior-level questions.
+# Core bank (above) plus the 50 senior-level questions and 92 market access questions.
+from ma.access_questions import ACCESS_QUESTIONS  # noqa: E402
 from ma.senior_questions import SENIOR_QUESTIONS  # noqa: E402
 
-CORE_IDS = {q[0] for q in QUESTIONS}
-SENIOR_IDS = {q[0] for q in SENIOR_QUESTIONS}
-QUESTIONS = QUESTIONS + SENIOR_QUESTIONS
+CORE_IDS = {q[0] for q in QUESTIONS} | {q[0] for q in ACCESS_QUESTIONS if q[5] == "Core"}
+SENIOR_IDS = {q[0] for q in SENIOR_QUESTIONS} | {q[0] for q in ACCESS_QUESTIONS if q[5] == "Senior"}
+ACCESS_IDS = {q[0] for q in ACCESS_QUESTIONS}
+QUESTIONS = QUESTIONS + SENIOR_QUESTIONS + [q[:5] for q in ACCESS_QUESTIONS]
 LEVELS = ["All levels", "Core", "Senior"]
 
 
