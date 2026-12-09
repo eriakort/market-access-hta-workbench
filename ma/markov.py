@@ -38,13 +38,16 @@ class State:
     """One health state.
 
     ``cost`` is per cycle in the model's currency; ``utility`` is a per-year
-    weight (0 = dead, 1 = full health) used to accrue QALYs.
+    weight (0 = full health, 1 = full health) used to accrue QALYs. ``dead`` marks
+    the state that means the patient has died: it must be absorbing, and time in
+    it is excluded from life-years.
     """
 
     name: str
     cost: float = 0.0
     utility: float = 1.0
     note: str = ""
+    dead: bool = False
 
 
 def validate_transition(matrix: Sequence[Sequence[float]], tol: float = 1e-6) -> np.ndarray:
@@ -110,6 +113,12 @@ class MarkovModel:
             raise ValueError("cycle_length must be positive")
         if not 0 <= self.discount_rate < 1:
             raise ValueError("discount_rate must be between 0 and 1")
+        for i, state in enumerate(self.states):
+            if state.dead and not np.isclose(m[i, i], 1.0):
+                raise ValueError(
+                    f"{state.name!r} is marked dead but a patient can leave it; "
+                    "a dead state must be absorbing (self-transition of 1)"
+                )
         object.__setattr__(self, "transition", m)
         object.__setattr__(self, "start", tuple(validate_cohort(self.start, n)))
 
@@ -265,7 +274,7 @@ class CohortResult:
     undiscounted_cost: float
     undiscounted_qaly: float
     cycle_length: float = 1.0
-    absorbing: tuple[int, ...] = ()   # states a patient cannot leave (usually Dead)
+    dead: tuple[int, ...] = ()        # states flagged State(dead=True)
 
     @property
     def total_cost(self) -> float:
@@ -277,19 +286,19 @@ class CohortResult:
 
     @property
     def cohort_time(self) -> float:
-        """Total cohort-time in years, including time spent in the dead state."""
+        """Total cohort-time in years, including time spent dead."""
         return float(self.exposure.sum()) * self.cycle_length
 
     @property
     def life_years(self) -> float:
-        """Years alive per patient: cohort-time outside the absorbing states.
+        """Years alive per patient: cohort-time outside the states marked dead.
 
         Counting the dead state here would make every strategy look identical, so
-        the absorbing states are excluded.
+        it is excluded.
         """
         alive = float(self.exposure.sum())
-        if self.absorbing:
-            alive -= float(self.exposure[:, list(self.absorbing)].sum())
+        if self.dead:
+            alive -= float(self.exposure[:, list(self.dead)].sum())
         return alive * self.cycle_length
 
     def time_in_state(self, cycle_length: float | None = None) -> dict[str, float]:
@@ -332,8 +341,7 @@ def evaluate(model: MarkovModel) -> CohortResult:
         undiscounted_cost=float(cost.sum()),
         undiscounted_qaly=float(qaly.sum()),
         cycle_length=model.cycle_length,
-        absorbing=tuple(i for i, s in enumerate(model.states)
-                        if np.isclose(model.transition[i, i], 1.0)),
+        dead=tuple(i for i, s in enumerate(model.states) if s.dead),
     )
 
 
@@ -519,7 +527,7 @@ def example_models() -> tuple[MarkovModel, MarkovModel]:
               note="Net annual price plus monitoring, utility on therapy"),
         State("Off treatment", cost=1450.0, utility=0.70,
               note="Standard care; also the post-discontinuation state"),
-        State("Dead", cost=0.0, utility=0.0, note="Absorbing"),
+        State("Dead", cost=0.0, utility=0.0, note="Absorbing", dead=True),
     )
     treated = MarkovModel(
         name="Tirzepatide",
