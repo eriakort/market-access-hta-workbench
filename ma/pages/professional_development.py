@@ -111,10 +111,13 @@ def render():
     needs_review = sum(1 for row in findings if row["needs_review"])
     st.metric("Threshold rows requiring source or status review", needs_review, help="Includes missing source URL/date, non-verified status, stale records and proxy/benchmark classification.")
     st.dataframe([{
-        "Market": row["market"], "Classification": row["classification"].replace("_", " ").title(),
+        "Dataset": row["dataset"], "Record": row["record"],
+        "Classification": row["classification"].replace("_", " ").title(),
         "Verified": row["verified"], "Last verified": row["last_verified"] or "Missing",
-        "Issues": "; ".join(row["issues"]) or "No flagged issue",
-    } for row in findings], hide_index=True, use_container_width=True)
+        "Issues": "; ".join(row["issues"]) or "No metadata issue flagged",
+        "Source": row["source_url"],
+    } for row in findings], hide_index=True, use_container_width=True,
+        column_config={"Source": st.column_config.LinkColumn("Source", display_text="open")})
     st.caption("Do not interpret an indicative benchmark or proxy as an official reimbursement threshold. Re-verify policy against the primary source before using it in a real decision.")
 
     section_title("4", "Portfolio export", "Export the evidence register and integrated plan for review, interview preparation or a development conversation.")
