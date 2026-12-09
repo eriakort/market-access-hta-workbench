@@ -30,7 +30,24 @@ def test_senior_bank_shape():
         assert level_of(qid) == "Senior"
     assert {q[1] for q in SENIOR_QUESTIONS} == SENIOR_CATS
     assert level_of(QUESTIONS[0][0]) == "Core"
-    assert len(SENIOR_IDS) == 50
+    assert set(q[0] for q in SENIOR_QUESTIONS) <= SENIOR_IDS
+
+
+def test_bank_size_and_market_access_focus():
+    from ma.access_questions import ACCESS_QUESTIONS
+    assert len(QUESTIONS) >= 150
+    assert len(ACCESS_QUESTIONS) >= 90
+    access_cats = {"Access fundamentals", "Europe: country systems", "Global: country systems",
+                   "US market access", "Launch & access strategy", "Negotiation & payer engagement",
+                   "Pricing & contracting", "HTA strategy"}
+    # market access content is the majority of the bank
+    assert sum(q[1] in access_cats for q in QUESTIONS) > len(QUESTIONS) / 2
+    for qid, cat, paths, text, points, level in ACCESS_QUESTIONS:
+        assert cat in access_cats
+        assert level in ("Core", "Senior") and level_of(qid) == level
+        assert paths and set(paths) <= set(PATHS[1:])
+        assert text.endswith(("?", "."))
+        assert len(points) >= 3 and all(p.strip() for p in points)
 
 
 def test_draw():
