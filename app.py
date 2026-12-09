@@ -505,6 +505,7 @@ MISSIONS = {
 # group labels generated from MODULE_GROUPS (so adding a module needs no CSS edit).
 from ma.pages import artefacts as artefacts_page
 from ma.pages import competency as competency_page
+from ma.pages import kpi as kpi_page
 from ma.pages import coverage as coverage_page
 from ma.pages import dashboard as dashboard_page
 from ma.pages import gtn as gtn_page
@@ -522,7 +523,7 @@ MODULE_GROUPS = [
                  "forecast", "erp", "launch"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "itc"]),
-    ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency"]),
+    ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency", "kpi"]),
 ]
 MODULE_LABELS = {
     "home": "Home & learning path",
@@ -556,6 +557,7 @@ MODULE_LABELS = {
     "objections": "Payer objections",
     "dashboard": "Capability map",
     "competency": "Competency self-assessment",
+    "kpi": "Access KPI dashboard",
 }
 MODULES = {key: MODULE_LABELS[key] for _, keys in MODULE_GROUPS for key in keys}
 st.session_state["module_labels"] = MODULE_LABELS
@@ -1262,6 +1264,9 @@ elif module == "dashboard":
 
 elif module == "competency":
     competency_page.render(go_to)
+
+elif module == "kpi":
+    kpi_page.render(go_to)
 
 st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
 st.caption("All calculations transparent and fully editable · Update with your own data")
