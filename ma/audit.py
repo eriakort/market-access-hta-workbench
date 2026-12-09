@@ -499,7 +499,9 @@ def impact(case: AuditCase) -> Impact:
 
     return Impact(
         cost_submitted=cost_t, qaly_submitted=qaly_t, icer_submitted=float(icer_submitted),
-        cost_repaired=repaired.cost, qaly_repaired=repaired.qaly, icer_repaired=float(repaired.icer),
+        cost_repaired=repaired.treatment.discounted_cost,
+        qaly_repaired=repaired.treatment.discounted_qaly,
+        icer_repaired=float(repaired.icer),
         status_repaired=repaired.status, horizon_repaired=treated.horizon_years, note=note,
     )
 
