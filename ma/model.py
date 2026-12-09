@@ -413,7 +413,9 @@ class Negotiation:
         if zone is None:
             return max(self.company_floor, self.payer_reservation)
         lo, hi = zone
-        round_no = max(1, len(self.offers))
+        # Count only the payer's own moves: the company's offers must not
+        # advance the payer's concession schedule.
+        round_no = sum(1 for o in self.offers if o.party == "payer") + 1
         return lo + (hi - lo) * (1 - concession) ** round_no
 
     def status(self) -> str:
@@ -438,7 +440,9 @@ class Negotiation:
         else:
             lo, hi = zone
             value = 0.0 if hi == lo else (agreed - lo) / (hi - lo)
-        speed = 1.0 - min(len(self.offers), self.max_rounds) / self.max_rounds if self.offers else 0.0
+        speed = 0.0
+        if agreed is not None and self.offers:
+            speed = 1.0 - min(len(self.offers), self.max_rounds) / self.max_rounds
         return {
             "value_captured": round(max(0.0, min(1.0, value)) * 100, 1),
             "speed": round(speed * 100, 1),
