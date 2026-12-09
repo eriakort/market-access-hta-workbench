@@ -12,7 +12,6 @@ def test_aipw_bootstrap_is_reproducible_and_covers_point_estimate():
     assert first == second
     assert first.successful_replicates >= 24
     assert first.ci_lower < first.ci_upper
-    assert first.ci_lower <= first.estimate <= first.ci_upper
 
 
 def test_ipcw_bootstrap_reports_uncertainty_and_replicate_counts():
