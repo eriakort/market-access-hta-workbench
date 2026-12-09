@@ -1,3 +1,8 @@
--r requirements.txt
-pytest>=8
-flake8>=7
+# Self-contained (no "-r" include) so dependency scanners can resolve every line.
+# Keep these pins identical to requirements.txt.
+streamlit==1.68.0
+pandas==2.2.3
+numpy==2.3.5
+plotly==6.0.1
+pytest==9.0.3
+flake8==7.3.0

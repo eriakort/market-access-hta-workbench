@@ -499,11 +499,21 @@ MISSIONS = {
 # ---------- Sidebar ----------
 # One radio drives navigation; ma.ui draws it as grouped nav items, with the
 # group labels generated from MODULE_GROUPS (so adding a module needs no CSS edit).
+from ma.pages import artefacts as artefacts_page
+from ma.pages import coverage as coverage_page
+from ma.pages import dashboard as dashboard_page
+from ma.pages import gtn as gtn_page
+from ma.pages import markov as markov_page
+from ma.pages import audit as audit_page
+from ma.pages import negotiation as negotiation_page
+from ma.pages import psa as psa_page
+
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "bim", "erp", "launch"]),
+    ("Analyse", ["hta", "icer", "psa", "markov", "audit", "bim", "erp", "launch"]),
+    ("Access & pricing", ["coverage", "gtn", "negotiation"]),
     ("Europe", ["jca"]),
-    ("Practise", ["objections"]),
+    ("Practise", ["artefacts", "objections", "dashboard"]),
 ]
 MODULE_LABELS = {
     "home": "Home & learning path",
@@ -512,13 +522,22 @@ MODULE_LABELS = {
     "radar": "Policy radar",
     "hta": "HTA comparator",
     "icer": "Price & ICER",
+    "psa": "Uncertainty (PSA)",
+    "markov": "Markov cohort model",
+    "audit": "Model audit",
     "bim": "Budget impact",
     "erp": "Price referencing (ERP)",
     "launch": "Launch sequencing",
+    "coverage": "US coverage & UTM",
+    "gtn": "Gross-to-net",
+    "negotiation": "Negotiation simulator",
     "jca": "EU JCA & PICO scoping",
+    "artefacts": "Dossier builder",
     "objections": "Payer objections",
+    "dashboard": "Capability map",
 }
 MODULES = {key: MODULE_LABELS[key] for _, keys in MODULE_GROUPS for key in keys}
+st.session_state["module_labels"] = MODULE_LABELS
 inject_css(MODULE_GROUPS)
 
 
@@ -557,6 +576,9 @@ with st.sidebar:
     )
 
 # ---------- Modules ----------
+# Which modules this session has opened — the capability map scores exposure from this.
+st.session_state.setdefault("visited", set()).add(module)
+
 if module == "home":
     page_header(
         "Market Access Workbench", "Practise market access the way payers decide",
@@ -565,6 +587,12 @@ if module == "home":
     b1, b2, _ = st.columns([1, 1.25, 3])
     b1.button("Start a mission", type="primary", on_click=go_to, args=("missions",), use_container_width=True)
     b2.button("Open HTA comparator", on_click=go_to, args=("hta",), use_container_width=True)
+
+    n1, n2, n3, n4 = st.columns(4)
+    n1.button("Quantify uncertainty", on_click=go_to, args=("psa",), use_container_width=True)
+    n2.button("US coverage & UTM", on_click=go_to, args=("coverage",), use_container_width=True)
+    n3.button("Negotiate with a payer", on_click=go_to, args=("negotiation",), use_container_width=True)
+    n4.button("Build a dossier", on_click=go_to, args=("artefacts",), use_container_width=True)
 
     labels = {r.market: verification_label(r.verified, r.last_verified) for r in MARKETS_DF.itertuples()}
     needs_check = [m for m, lbl in labels.items() if not lbl.startswith("✅")]
@@ -1129,6 +1157,30 @@ elif module == "objections":
             objs.append("**General:** Uncertainty on durability, real-world adherence, and comparator relevance. Justify premium and propose MEA.")
         for o in objs:
             st.warning(o)
+
+elif module == "psa":
+    psa_page.render()
+
+elif module == "markov":
+    markov_page.render()
+
+elif module == "audit":
+    audit_page.render()
+
+elif module == "coverage":
+    coverage_page.render()
+
+elif module == "gtn":
+    gtn_page.render()
+
+elif module == "negotiation":
+    negotiation_page.render()
+
+elif module == "artefacts":
+    artefacts_page.render()
+
+elif module == "dashboard":
+    dashboard_page.render()
 
 st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
 st.caption("All calculations transparent and fully editable · Update with your own data")
