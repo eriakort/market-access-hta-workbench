@@ -42,3 +42,7 @@ def negotiation_archetypes() -> pd.DataFrame:
 
 def competencies() -> pd.DataFrame:
     return frame("competencies.csv")
+
+
+def access_kpi_cases() -> pd.DataFrame:
+    return frame("access_kpi_cases.csv")
