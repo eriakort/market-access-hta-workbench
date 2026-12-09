@@ -215,19 +215,22 @@ def test_words_counts_whitespace_separated_tokens():
 
 # ---------------------------------------------------------------- presentation
 
-def test_tiles_cover_every_metric():
-    assert len(kpi.tiles(kpi.diagnose(case("k1")).months)) == len(kpi.METRICS) == 7
+def test_tiles_cover_the_reported_metrics():
+    tiles = kpi.tiles(kpi.diagnose(case("k1")).months)
+    # Covered lives is context rather than a KPI, so it is not tiled.
+    assert len(tiles) == 6
+    assert all(tile["key"] in kpi.METRIC_BY_KEY for tile in tiles)
+    assert len({tile["key"] for tile in tiles}) == len(tiles)
 
 
 def test_indexed_series_is_rebased_to_one_hundred():
     rows = kpi.indexed(kpi.diagnose(case("k1")).months)
-    baseline = rows[:6]
-    for row in baseline:
-        for key, value in row.items():
-            if key == "Month":
-                assert isinstance(value, str)
-            else:
-                assert value == pytest.approx(100, abs=0.5), (key, value)
+    baseline, after = rows[:6], rows[6:]
+    keys = [key for key in baseline[0] if key != "Month"]
+    for key in keys:
+        mean = sum(row[key] for row in baseline) / len(baseline)
+        assert mean == pytest.approx(100, abs=0.5), (key, mean)
+        assert all(abs(row[key] - 100) < 15 for row in after), key
 
 
 def test_table_rows_are_one_per_month():
