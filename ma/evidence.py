@@ -90,8 +90,10 @@ def _parse_or(tokens, i):
 def _parse_and(tokens, i):
     node, i = _parse_not(tokens, i)
     children = [node]
-    while i < len(tokens) and tokens[i] == ("op", "and"):
-        nxt, i = _parse_not(tokens, i + 1)
+    while i < len(tokens) and tokens[i] in (("op", "and"), ("op", "not")):
+        # PubMed-style infix NOT: "obesity NOT surgery" means "obesity AND NOT surgery".
+        start = i + 1 if tokens[i] == ("op", "and") else i
+        nxt, i = _parse_not(tokens, start)
         children.append(nxt)
     return (node if len(children) == 1 else ("and", children)), i
 
