@@ -17,6 +17,7 @@ st.set_page_config(
 from ma.pages import interview as interview_page, radar as radar_page  # noqa: E402
 from ma.pages import forecast as forecast_page, pricing as pricing_page  # noqa: E402
 from ma.pages import mea as mea_page, gtn as gtn_page, itc as itc_page  # noqa: E402
+from ma.pages import cem as cem_page  # noqa: E402
 from ma.pages import negotiation as negotiation_page, critique as critique_page  # noqa: E402
 from ma.pages.common import get_progress  # noqa: E402
 from ma.ui import (  # noqa: E402
@@ -504,7 +505,7 @@ MISSIONS = {
 # group labels generated from MODULE_GROUPS (so adding a module needs no CSS edit).
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "bim", "forecast", "erp", "launch"]),
+    ("Analyse", ["hta", "icer", "cem", "bim", "forecast", "erp", "launch"]),
     ("Pricing & contracts", ["pricing", "mea", "gtn"]),
     ("Europe", ["jca", "itc"]),
     ("Practise", ["objections", "negotiation", "critique"]),
@@ -516,6 +517,7 @@ MODULE_LABELS = {
     "radar": "Policy radar",
     "hta": "HTA comparator",
     "icer": "Price & ICER",
+    "cem": "Cost-effectiveness model",
     "bim": "Budget impact",
     "forecast": "Market sizing & forecast",
     "pricing": "Pricing rules lab",
@@ -689,6 +691,9 @@ elif module == "mea":
 
 elif module == "gtn":
     gtn_page.render()
+
+elif module == "cem":
+    cem_page.render()
 
 elif module == "itc":
     itc_page.render()
