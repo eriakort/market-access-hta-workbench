@@ -32,6 +32,10 @@ def dossier_sections() -> pd.DataFrame:
     return frame("dossier_sections.csv")
 
 
+def submission_markets() -> pd.DataFrame:
+    return frame("submission_markets.csv")
+
+
 def negotiation_archetypes() -> pd.DataFrame:
     return frame("negotiation_archetypes.csv")
 

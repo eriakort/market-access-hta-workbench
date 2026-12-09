@@ -511,13 +511,14 @@ from ma.pages import markov as markov_page
 from ma.pages import audit as audit_page
 from ma.pages import evidence as evidence_page
 from ma.pages import rwe as rwe_page
+from ma.pages import submission as submission_page
 from ma.pages import negotiation as negotiation_page
 from ma.pages import psa as psa_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "bim", "forecast", "erp",
-                 "launch"]),
+    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "submission", "bim",
+                 "forecast", "erp", "launch"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "itc"]),
     ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard"]),
@@ -535,6 +536,7 @@ MODULE_LABELS = {
     "audit": "Model audit",
     "evidence": "Evidence synthesis",
     "rwe": "Real-world evidence",
+    "submission": "Submission writing",
     "bim": "Budget impact",
     "forecast": "Market sizing & forecast",
     "pricing": "Pricing rules lab",
@@ -1237,6 +1239,9 @@ elif module == "evidence":
 
 elif module == "rwe":
     rwe_page.render()
+
+elif module == "submission":
+    submission_page.render()
 
 elif module == "coverage":
     coverage_page.render()
