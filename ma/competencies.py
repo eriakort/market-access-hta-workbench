@@ -31,7 +31,7 @@ BANDS = ((85, "Interview-ready"), (65, "Nearly there"), (45, "Building"), (0, "E
 REVIEW_MODULE = "review"
 REVIEW_TITLE = "Retrieval: the numbers you will be asked for"
 
-COLUMNS = ("domain", "statement_id", "statement", "weight", "module_key",
+COLUMNS = ("domain", "competency", "statement_id", "weight", "module_key",
            "why_it_matters", "source_title", "source_url", "last_verified", "verified")
 
 
@@ -123,7 +123,7 @@ def _checked(row, lineno):
     return Statement(
         domain=row["domain"].strip(),
         id=row["statement_id"].strip(),
-        text=row["statement"].strip(),
+        text=row["competency"].strip(),
         weight=weight,
         module=row["module_key"].strip(),
         why=row["why_it_matters"].strip(),
