@@ -5,7 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import REPO_ROOT  # noqa: E402
+from helpers import REPO_ROOT, navigate  # noqa: E402
 
 from ma import forecast as fc  # noqa: E402
 from ma import pricing_rules as pr  # noqa: E402
@@ -104,12 +104,12 @@ def test_uk_net_revenue_vpag():
 @pytest.mark.parametrize("module", ["forecast", "pricing"])
 def test_pages_render_with_defaults(module):
     at = AppTest.from_file(str(REPO_ROOT / "app.py"), default_timeout=60).run()
-    at.sidebar.radio[0].set_value(module).run()
+    navigate(at, module)
     assert not at.exception, [e.message for e in at.exception]
 
 
 def test_pricing_lab_amnog_default_warns_when_above_guardrail():
     at = AppTest.from_file(str(REPO_ROOT / "app.py"), default_timeout=60).run()
-    at.sidebar.radio[0].set_value("pricing").run()
+    navigate(at, "pricing")
     at.number_input(key="de_neg").set_value(70000.0).run()
     assert any("above what the guardrail allows" in w.value for w in at.warning)
