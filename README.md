@@ -8,6 +8,7 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 
 ## Modules
 
+- **Professional Development** – 39 evidence-mapped competencies across the 13 ISPOR HEOR domains, four operational proficiency levels, evidence-gated exposure/demonstration/mastery tracking, integrated evidence planning, policy provenance review, and downloadable/restorable portfolio.
 - **Interview Prep Hub** – Eight timed cases across pharma, consultancy and payer/HTA paths, with a preparation timer, model-answer outlines, common pitfalls and a five-part scoring rubric; a question bank of 160 questions, most of them on market access (fundamentals, European and global country systems, US access, launch strategy, negotiation, pricing and contracting) plus modelling, RWE and leadership, tagged Core or Senior with spaced repetition; a scored **Test your knowledge** mock test (random draw, optional timer, self-check against key points, results by category, weak answers sent back for review); progress you can download and reload as JSON.
 - **Policy Radar** – A quiz and flashcards on current pricing and HTA policy (US, UK, Germany, France, EU). Questions live in `data/policy_quiz.csv`, each with its source and last-verified date.
 - **HTA Comparator** – Same clinical package mapped to 9 different payer systems (status, eligibility, thresholds, restrictions).
@@ -38,6 +39,14 @@ streamlit run app.py
 ## Design
 
 Shared UI lives in `ma/ui.py`; modules outside `app.py` live in `ma/pages/`. The interface follows the redesign canvas (grouped sidebar, page headers, cards, KPI tiles, status colours). The theme lives in `.streamlit/config.toml` (colours, Inter and Space Grotesk fonts) and one CSS block at the top of `app.py`; small helpers (`page_header`, `section_title`, `tile_html`, `style_status`) keep pages consistent. Styling never changes a calculation: a regression check compares every metric and table before and after design changes.
+
+## Professional development
+
+The Professional Development page uses an original Workbench operationalisation of the 13-domain ISPOR HEOR Competencies Framework. Competency statements are not ISPOR wording and the portfolio is not an ISPOR certification. Exposure, demonstrated competence and mastery are tracked separately; mastery requires a substantial defence narrative and a five-part rubric. A module visit alone is never evidence of competence.
+
+Integrated evidence plans connect clinical/comparative evidence, economic value and affordability, RWE, patient-centred outcomes, HTA/payer requirements, and delivery governance. Plans and portfolio evidence can be exported as JSON and restored in a later session.
+
+The policy-data quality review audits provenance metadata across thresholds, HTA market status, EU JCA facts and policy quiz datasets. It distinguishes official requirements, indicative benchmarks, systems without a fixed threshold, and illustrative assumptions. A clean metadata row does not prove the policy content is current; primary-source verification remains necessary. The audit gives an explicit teaching proxy precedence over generic teaching-assumption language, while a market with no fixed threshold remains separately classified.
 
 ## Policy data
 
