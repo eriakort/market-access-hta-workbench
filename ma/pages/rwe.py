@@ -6,6 +6,7 @@ from ma.rwe_missingness import analyse_missing_outcomes
 from ma.rwe_sensitivity import calculate_e_value
 from ma.rwe_ipcw import analyse_ipcw
 from ma.rwe_bootstrap import bootstrap_aipw, bootstrap_ipcw
+from ma.rwe_heterogeneity import analyse_subgroup_heterogeneity
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -309,6 +310,32 @@ def render(go_to=None):
         )
     except ValueError as exc:
         st.error(f"Bootstrap inference could not be estimated: {exc}")
+
+    section_title("11", "Explore treatment-effect heterogeneity",
+                  "Refit AIPW within age and baseline cardiovascular-disease subgroups. Treat these as exploratory estimates, not proof that effects differ.")
+    try:
+        heterogeneity = analyse_subgroup_heterogeneity(cohort)
+        if heterogeneity.estimates:
+            rows = [{
+                "Subgroup": f"{item.dimension}: {item.subgroup}",
+                "N": item.n, "Treated": item.treated, "Comparator": item.comparator,
+                "Treated risk (%)": round(item.risk_treated, 2),
+                "Comparator risk (%)": round(item.risk_comparator, 2),
+                "AIPW RD (pp)": round(item.risk_difference, 2),
+                "95% CI (pp)": f"{item.ci_lower:+.2f} to {item.ci_upper:+.2f}",
+            } for item in heterogeneity.estimates]
+            st.dataframe(rows, use_container_width=True, hide_index=True)
+        for skipped in heterogeneity.skipped:
+            st.caption(f"Not estimated: {skipped}")
+        st.warning(
+            "Subgroup-specific confidence intervals overlap neither prove nor disprove interaction. "
+            "These analyses are exploratory, involve multiple comparisons, and may be underpowered. "
+            "A confirmatory claim requires a prespecified treatment-by-subgroup interaction test, "
+            "adequate sample size, multiplicity control, and clinical justification. "
+            "Unmeasured confounding remains within every subgroup."
+        )
+    except ValueError as exc:
+        st.error(f"Subgroup analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
