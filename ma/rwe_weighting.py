@@ -89,14 +89,13 @@ def _design_matrix(rows: list[tuple[Patient, int, int]]) -> np.ndarray:
     return np.column_stack((np.ones(len(raw)), (raw - mean) / sd))
 
 
-def _fit_logistic(x: np.ndarray, outcome: np.ndarray) -> np.ndarray:
+def _fit_logistic_coefficients(x: np.ndarray, outcome: np.ndarray) -> np.ndarray:
     """Fit ridge-stabilised logistic regression with Newton-Raphson/IRLS."""
     beta = np.zeros(x.shape[1], dtype=float)
     penalty = np.eye(x.shape[1]) * 1e-5
     penalty[0, 0] = 0.0
     for _ in range(100):
-        eta = np.clip(x @ beta, -30.0, 30.0)
-        p = 1.0 / (1.0 + np.exp(-eta))
+        p = 1.0 / (1.0 + np.exp(-np.clip(x @ beta, -30.0, 30.0)))
         variance = np.clip(p * (1.0 - p), 1e-8, None)
         gradient = x.T @ (outcome - p) - penalty @ beta
         hessian = (x.T * variance) @ x + penalty
@@ -104,8 +103,12 @@ def _fit_logistic(x: np.ndarray, outcome: np.ndarray) -> np.ndarray:
         beta += step
         if float(np.max(np.abs(step))) < 1e-8:
             break
-    eta = np.clip(x @ beta, -30.0, 30.0)
-    return 1.0 / (1.0 + np.exp(-eta))
+    return beta
+
+
+def _fit_logistic(x: np.ndarray, outcome: np.ndarray) -> np.ndarray:
+    beta = _fit_logistic_coefficients(x, outcome)
+    return 1.0 / (1.0 + np.exp(-np.clip(x @ beta, -30.0, 30.0)))
 
 
 def _smd(values: np.ndarray, treatment: np.ndarray, weights: np.ndarray | None = None) -> float:
@@ -195,28 +198,8 @@ def analyse_doubly_robust(cohort: list[Patient] | None = None) -> DoublyRobustRe
 
     x = _design_matrix(rows)
     propensity = np.clip(_fit_logistic(x, treatment), 0.01, 0.99)
-    model_treated = _fit_logistic(x[treated], outcomes[treated])
-    model_control = _fit_logistic(x[control], outcomes[control])
-
-    # Predict both potential-outcome risks for every eligible patient.
-    mu1 = np.clip(model_treated @ np.zeros(1), 0.0, 1.0) if False else None
-    # Recover fitted coefficients by fitting the same model in prediction form.
-    def fit_coefficients(x_arm: np.ndarray, y_arm: np.ndarray) -> np.ndarray:
-        beta = np.zeros(x_arm.shape[1], dtype=float)
-        penalty = np.eye(x_arm.shape[1]) * 1e-5
-        penalty[0, 0] = 0.0
-        for _ in range(100):
-            p = 1.0 / (1.0 + np.exp(-np.clip(x_arm @ beta, -30.0, 30.0)))
-            variance = np.clip(p * (1.0 - p), 1e-8, None)
-            step = np.linalg.solve((x_arm.T * variance) @ x_arm + penalty,
-                                   x_arm.T @ (y_arm - p) - penalty @ beta)
-            beta += step
-            if float(np.max(np.abs(step))) < 1e-8:
-                break
-        return beta
-
-    beta1 = fit_coefficients(x[treated], outcomes[treated])
-    beta0 = fit_coefficients(x[control], outcomes[control])
+    beta1 = _fit_logistic_coefficients(x[treated], outcomes[treated])
+    beta0 = _fit_logistic_coefficients(x[control], outcomes[control])
     mu1 = 1.0 / (1.0 + np.exp(-np.clip(x @ beta1, -30.0, 30.0)))
     mu0 = 1.0 / (1.0 + np.exp(-np.clip(x @ beta0, -30.0, 30.0)))
 
