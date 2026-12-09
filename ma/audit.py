@@ -450,6 +450,29 @@ def _cycles_for_lifetime(case: AuditCase) -> int:
     return min(needed, MAX_REPAIR_CYCLES)
 
 
+def _corrected_control_states(case: AuditCase) -> tuple[StateSpec, ...]:
+    """Comparator states with any therapy cost that leaked across arms removed.
+
+    Where a comparator state is costed at the same value as a state only the
+    treated arm enters, the comparator is re-costed from the treated arm's
+    same-named state — its own standard-care resource use.
+    """
+    if not _check_arm_cost_symmetry(case).breached:
+        return tuple(case.control_states)
+    treated_costs = {s.name: s.cost for s in case.treated_states}
+    control_names = {s.name for s in case.control_states}
+    therapy_costs = [s.cost for s in case.treated_states
+                     if s.name not in control_names and s.cost > 0]
+    fixed = []
+    for state in case.control_states:
+        leaked = any(np.isclose(state.cost, c, atol=0.5) for c in therapy_costs)
+        if leaked and state.name in treated_costs:
+            fixed.append(replace(state, cost=treated_costs[state.name]))
+        else:
+            fixed.append(state)
+    return tuple(fixed)
+
+
 def repair(case: AuditCase) -> tuple[markov.MarkovModel, markov.MarkovModel]:
     """The submitted model rebuilt with every diagnosed defect corrected.
 
@@ -458,7 +481,8 @@ def repair(case: AuditCase) -> tuple[markov.MarkovModel, markov.MarkovModel]:
     """
     cycles = _cycles_for_lifetime(case)
     treated = _repaired_arm(case.treated_states, _array(case.treated), case.treated_start, case, cycles)
-    control = _repaired_arm(case.control_states, _array(case.control), case.control_start, case, cycles)
+    control = _repaired_arm(_corrected_control_states(case), _array(case.control),
+                            case.control_start, case, cycles)
     return treated, control
 
 
@@ -511,7 +535,7 @@ def impact(case: AuditCase) -> Impact:
         cost_repaired=repaired.treatment.discounted_cost,
         qaly_repaired=repaired.treatment.discounted_qaly,
         icer_repaired=float(repaired.icer),
-        status_repaired=repaired.status, horizon_repaired=treated.horizon_years, note=note,
+        status_repaired=repaired.status(), horizon_repaired=treated.horizon_years, note=note,
     )
 
 
