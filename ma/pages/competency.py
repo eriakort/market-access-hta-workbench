@@ -34,7 +34,7 @@ def render(go_to=None):
     page_header(
         "Practise · Competency self-assessment",
         "Rate yourself against the job, then work the plan",
-        "Nine domains and twenty-one statements, each mapped to the module that trains it. "
+        "Six domains and twenty-one statements, each mapped to the module that trains it. "
         "Rate yourself honestly: the diagnosis and the four-week plan are generated from your "
         "ratings, and an unrated statement counts as a gap.",
         chip="New",
