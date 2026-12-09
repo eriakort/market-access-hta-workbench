@@ -500,6 +500,7 @@ MISSIONS = {
 # One radio drives navigation; ma.ui draws it as grouped nav items, with the
 # group labels generated from MODULE_GROUPS (so adding a module needs no CSS edit).
 from ma.pages import artefacts as artefacts_page
+from ma.pages import competency as competency_page
 from ma.pages import coverage as coverage_page
 from ma.pages import dashboard as dashboard_page
 from ma.pages import gtn as gtn_page
@@ -516,7 +517,7 @@ MODULE_GROUPS = [
     ("Analyse", ["hta", "icer", "psa", "markov", "audit", "evidence", "rwe", "submission", "bim", "erp", "launch"]),
     ("Access & pricing", ["coverage", "gtn", "negotiation"]),
     ("Europe", ["jca"]),
-    ("Practise", ["artefacts", "objections", "dashboard"]),
+    ("Practise", ["artefacts", "objections", "dashboard", "competency"]),
 ]
 MODULE_LABELS = {
     "home": "Home & learning path",
@@ -541,6 +542,7 @@ MODULE_LABELS = {
     "artefacts": "Dossier builder",
     "objections": "Payer objections",
     "dashboard": "Capability map",
+    "competency": "Competency self-assessment",
 }
 MODULES = {key: MODULE_LABELS[key] for _, keys in MODULE_GROUPS for key in keys}
 st.session_state["module_labels"] = MODULE_LABELS
@@ -1195,6 +1197,9 @@ elif module == "artefacts":
 
 elif module == "dashboard":
     dashboard_page.render()
+
+elif module == "competency":
+    competency_page.render(go_to)
 
 st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
 st.caption("All calculations transparent and fully editable · Update with your own data")
