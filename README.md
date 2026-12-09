@@ -8,14 +8,22 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 
 ## Modules
 
-- **Interview Prep Hub** – Eight timed cases across pharma, consultancy and payer/HTA paths, with a preparation timer, model-answer outlines, common pitfalls and a five-part scoring rubric; a question bank with spaced repetition; progress you can download and reload as JSON.
+- **Interview Prep Hub** – Eight timed cases across pharma, consultancy and payer/HTA paths, with a preparation timer, model-answer outlines, common pitfalls and a five-part scoring rubric; a question bank of 160 questions, most of them on market access (fundamentals, European and global country systems, US access, launch strategy, negotiation, pricing and contracting) plus modelling, RWE and leadership, tagged Core or Senior with spaced repetition; a scored **Test your knowledge** mock test (random draw, optional timer, self-check against key points, results by category, weak answers sent back for review); progress you can download and reload as JSON.
 - **Policy Radar** – A quiz and flashcards on current pricing and HTA policy (US, UK, Germany, France, EU). Questions live in `data/policy_quiz.csv`, each with its source and last-verified date.
 - **HTA Comparator** – Same clinical package mapped to 9 different payer systems (status, eligibility, thresholds, restrictions).
+- **Market Sizing & Forecast** – Patient-based funnel (prevalence → diagnosed → treated → eligible → share), uptake curve, price change, persistence and loss of exclusivity; a mental-maths check and a ±20% sensitivity chart showing which drivers matter.
+- **Pricing Rules Lab** – Apply four rules: US Medicare negotiation ceiling (eligibility timing; 75/65/40% of non-FAMP), Germany's AMNOG guardrails and confidential-price option, France's EU list-price guarantee by ASMR, and UK VPAG/statutory scheme payments. Each states what it simplifies.
 - **Price Threshold & ICER Calculator** – Compare an ICER against country benchmarks, apply NICE's severity modifier (×1.2 / ×1.7 from absolute or proportional QALY shortfall), and solve for the confidential discount and maximum net price that reach each threshold.
+- **Cost-Effectiveness Model** – An editable three-state Markov model (progression-free, progressed, dead) with half-cycle correction, discounting, treatment-effect waning, a stopping rule and the threshold price; a tornado diagram; probabilistic sensitivity analysis (cost-effectiveness plane, acceptability curve, EVPI); reference-case discount rates and perspectives for England, Canada, the Netherlands and France with sources; a localisation exercise; and seven payer objections, each tied to a scenario that shows its effect on the ICER. All inputs are illustrative.
 - **BIM Simulator** – Interactive near-term budget impact / PMPM with uptake, discounts, and optional cost offsets.
 - **ERP Cascade Simulator** – Model external reference pricing domino effects.
 - **Launch Sequencing Sketch** – Simple heuristic for ordering markets.
 - **EU JCA & PICO Scoping** – Sourced brief on the EU Joint Clinical Assessment (scope, timelines, first reports) and a simulator: enter Member State PICO requests, see them consolidate, and map your evidence package to find direct evidence, indirect comparisons needed and gaps.
+- **Agreement (MEA) Designer** – Payer cost and company revenue for a confidential discount, a price-volume cap and an outcomes-based deal (with real-world vs trial response risk and admin cost); upfront payment vs an outcomes-based annuity for one-time therapies.
+- **US Gross-to-Net (channels)** – Channel mix (commercial, Part D, Medicaid, 340B, cash) and deductions (PBM rebates, copay support, Part D manufacturer discount 10%/20%, Medicaid basic + inflation rebates, fees) to a mix-weighted net price and waterfall.
+- **Indirect Comparison (Bucher)** – Anchored indirect comparison for hazard, odds or risk ratios, for JCA PICOs your trial did not cover.
+- **Payer Negotiation Game** – A five-round game against a payer with a hidden threshold and budget; trade discount, population, budget cap and outcomes conditions; debrief against the best acceptable deal.
+- **Critique the Submission** – Two company submissions (obesity cost-effectiveness model, oncology partitioned survival model) with planted flaws and decoys; scored by impact.
 - **Payer Objection Simulator** – Rule-based practice for common HTA challenges.
 
 ## Quick Start
@@ -57,6 +65,6 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The suite covers currency conversion, the ERP cascade, the policy data files (format, dates, sources, loader validation) and a smoke test that renders every module. Dependencies are pinned in `requirements.txt` / `requirements-dev.txt` for reproducible installs and dependency scanning; the pinned stack needs Python 3.11 or newer, and GitHub Actions runs the suite on Python 3.11 and 3.13 for every push and pull request to `main`.
+The suite covers currency conversion, the ERP cascade, the cost-effectiveness model (hand-checked first cycle, threshold price, PSA reproducibility, CEAC and EVPI), the policy data files (format, dates, sources, loader validation) and a smoke test that renders every module. Dependencies are pinned in `requirements.txt` / `requirements-dev.txt` for reproducible installs and dependency scanning. Python 3.11+ uses the main pins and Python 3.10 uses fallback pins (Streamlit 1.65, numpy 2.2); every pin has prebuilt wheels for 3.10–3.14. GitHub Actions runs the suite on Python 3.10, 3.11, 3.12, 3.13 and 3.14 for every push and pull request to `main`.
 
 All calculations are transparent and fully editable. Data is illustrative based on public HTA reports (2024–2026) and should be updated with your own research or local sources.

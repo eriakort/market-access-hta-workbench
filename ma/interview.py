@@ -59,7 +59,7 @@ CASES = [
             "Guardrail (GKV-FinStG 2022): with no added benefit against a patented comparator, the negotiated price must give "
             "annual therapy costs at least 10% below the comparator's.",
         ],
-        "modules": ["hta", "erp"],
+        "modules": ["pricing", "erp"],
         "outline": [
             "Diagnose why: wrong comparator (zVT) choice, subgroup split, immature endpoints, or evidence quality.",
             "Price consequence: the guardrail sets a ceiling at least 10% below the patented comparator's annual cost.",
@@ -86,7 +86,7 @@ CASES = [
             "net price €2,000 per patient-year.",
             "Reimbursement status by market from the HTA comparator (e.g. not covered for obesity in Germany or Italy).",
         ],
-        "modules": ["hta", "bim"],
+        "modules": ["forecast", "hta"],
         "outline": [
             "Structure: price × quantity, with quantity as a patient funnel: population → prevalence → diagnosed → treated → your share.",
             "Adjust the funnel per market for reimbursement: where obesity is not reimbursed, only self-pay demand remains.",
@@ -108,7 +108,7 @@ CASES = [
         "brief": "A biotech has a one-time gene therapy with a US list price of $2.1m. In which order should it launch in "
                  "Europe and Canada, and what deal structures protect the price?",
         "data": ["ERP cascade defaults (simplified country rules).", "Mission 9 and Mission 10 set-ups."],
-        "modules": ["erp", "launch"],
+        "modules": ["erp", "mea"],
         "outline": [
             "Map who references whom: list prices travel through ERP, confidential discounts do not.",
             "Launch first where price is set freely or on value and is not quickly referenced; delay markets whose low price "
@@ -134,7 +134,7 @@ CASES = [
             "stopping treatment; utilities are mapped from a trial questionnaire; discontinuation is not modelled; "
             "lifetime horizon; 3.5% discounting.",
         ],
-        "modules": ["icer"],
+        "modules": ["critique", "cem", "icer"],
         "outline": [
             "Decision problem: is the comparator right? Other licensed medicines may be relevant comparators in the scope.",
             "Treatment effect after stopping: lifelong benefit after stopping is implausible; ask for waning and regain scenarios.",
@@ -155,7 +155,7 @@ CASES = [
         "brief": "Overall survival data are immature and the ICER ranges from £30,000 to £55,000 depending on extrapolation. "
                  "Propose an agreement that lets patients access the drug while the uncertainty is resolved.",
         "data": ["Mission 5 and Mission 7 set-ups.", "Price & ICER calculator for the discount needed at each ICER."],
-        "modules": ["icer"],
+        "modules": ["mea", "icer"],
         "outline": [
             "Name the uncertainty precisely: OS extrapolation, not response rate.",
             "Choose the instrument: time-limited managed access with data collection, plus a confidential discount.",
@@ -176,7 +176,7 @@ CASES = [
         "brief": "A country manager asks you, in the corridor, what the EU Joint Clinical Assessment changes for their "
                  "launch. You have three minutes.",
         "data": ["JCA in brief (sourced facts) in the EU JCA module."],
-        "modules": ["jca"],
+        "modules": ["jca", "itc"],
         "outline": [
             "What it is: one EU clinical assessment of relative effectiveness, currently for oncology medicines and ATMPs; "
             "orphan medicines from 2028.",
@@ -199,7 +199,7 @@ CASES = [
             "The negotiated-price ceiling falls with time on market: 75%, 65% and 40% of the non-federal average "
             "manufacturer price.",
         ],
-        "modules": ["hta"],
+        "modules": ["pricing"],
         "outline": [
             "Explain the asymmetry: small molecules face negotiation four years earlier than biologics.",
             "Show the ceiling schedule and that the ceiling is the lower of that percentage and the current net price.",
@@ -298,3 +298,17 @@ QUESTIONS = [
      ["Need versus capacity to benefit; phased access by clinical priority.",
       "Risk that self-pay access widens inequalities; implementation and workforce limits."]),
 ]
+
+# Core bank (above) plus the 50 senior-level questions and 92 market access questions.
+from ma.access_questions import ACCESS_QUESTIONS  # noqa: E402
+from ma.senior_questions import SENIOR_QUESTIONS  # noqa: E402
+
+CORE_IDS = {q[0] for q in QUESTIONS} | {q[0] for q in ACCESS_QUESTIONS if q[5] == "Core"}
+SENIOR_IDS = {q[0] for q in SENIOR_QUESTIONS} | {q[0] for q in ACCESS_QUESTIONS if q[5] == "Senior"}
+ACCESS_IDS = {q[0] for q in ACCESS_QUESTIONS}
+QUESTIONS = QUESTIONS + SENIOR_QUESTIONS + [q[:5] for q in ACCESS_QUESTIONS]
+LEVELS = ["All levels", "Core", "Senior"]
+
+
+def level_of(question_id):
+    return "Senior" if question_id in SENIOR_IDS else "Core"
