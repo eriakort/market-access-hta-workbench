@@ -103,8 +103,8 @@ def load_framework(path: str | Path | None = None) -> tuple[Competency, ...]:
 def assessment_state(item: Assessment) -> str:
     """Progression is evidence-gated; module visits do not affect the state."""
     if item.mastery_evidence.strip() and len(item.mastery_evidence.strip()) >= 80:
-        if len(item.rubric) == 4 and all(isinstance(score, int) and 1 <= score <= 4 for score in item.rubric):
-            if min(item.rubric) >= 3 and sum(item.rubric) / 4 >= 3.25:
+        if len(item.rubric) == 5 and all(isinstance(score, int) and 1 <= score <= 4 for score in item.rubric):
+            if min(item.rubric) >= 3 and sum(item.rubric) / 5 >= 3.25:
                 return "mastery"
     if len(item.demonstration.strip()) >= 40:
         return "demonstrated"
