@@ -2,6 +2,7 @@
 import streamlit as st
 
 from ma.rwe_weighting import analyse_doubly_robust, analyse_iptw
+from ma.rwe_missingness import analyse_missing_outcomes
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -154,6 +155,58 @@ def render(go_to=None):
         )
     except ValueError as exc:
         st.error(f"Doubly robust analysis could not be estimated: {exc}")
+
+
+    section_title("7", "Stress-test incomplete follow-up",
+                  "Retain eligible patients whose one-year outcome is not fully observed. Set the event risk "
+                  "you believe applies to missing outcomes in each arm and see how the marginal risk difference moves.")
+    try:
+        baseline_missing = analyse_missing_outcomes(cohort)
+        m1, m2 = st.columns(2)
+        assumed_treated = m1.slider(
+            "Assumed event risk among missing treated patients (%)",
+            min_value=0.0, max_value=100.0,
+            value=float(round(baseline_missing.complete_case_risk_treated, 1)),
+            step=0.5, key="rwe_missing_treated",
+        )
+        assumed_comparator = m2.slider(
+            "Assumed event risk among missing comparator patients (%)",
+            min_value=0.0, max_value=100.0,
+            value=float(round(baseline_missing.complete_case_risk_comparator, 1)),
+            step=0.5, key="rwe_missing_comparator",
+        )
+        missing = analyse_missing_outcomes(
+            cohort, assumed_treated / 100.0, assumed_comparator / 100.0
+        )
+        m1, m2, m3, m4 = st.columns(4)
+        m1.markdown(tile_html("Sensitivity risk difference", f"{missing.risk_difference:+.2f} pp",
+                              "treated minus comparator"), unsafe_allow_html=True)
+        complete_rd = (missing.complete_case_risk_treated
+                       - missing.complete_case_risk_comparator)
+        m2.markdown(tile_html("Complete-case difference", f"{complete_rd:+.2f} pp",
+                              "observed outcomes only"), unsafe_allow_html=True)
+        m3.markdown(tile_html("Missing treated outcomes", f"{missing.missing_treated:,}",
+                              f"of {missing.n_treated:,} eligible"), unsafe_allow_html=True)
+        m4.markdown(tile_html("Missing comparator outcomes", f"{missing.missing_comparator:,}",
+                              f"of {missing.n_comparator:,} eligible"), unsafe_allow_html=True)
+        st.caption(
+            f"Assumed missing-outcome risks: {missing.assumed_missing_risk_treated:.1f}% treated and "
+            f"{missing.assumed_missing_risk_comparator:.1f}% comparator. "
+            f"Modelled risks: {missing.risk_treated:.2f}% vs {missing.risk_comparator:.2f}%."
+        )
+        st.info(
+            f"Extreme assignment bounds for the risk difference are "
+            f"{missing.rd_lower_bound:+.2f} to {missing.rd_upper_bound:+.2f} percentage points "
+            "(all missing treated outcomes assumed event-free and all missing comparator outcomes events, "
+            "then the reverse). These are assumption bounds, not confidence intervals."
+        )
+        st.warning(
+            "This pattern-mixture exercise makes missing-not-at-random assumptions visible; it does not "
+            "estimate inverse-probability-of-censoring weights or correct selection automatically. "
+            "Observed events before loss of coverage remain events. The synthetic cohort is not clinical evidence."
+        )
+    except ValueError as exc:
+        st.error(f"Missing-outcome sensitivity analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
