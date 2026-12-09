@@ -1,6 +1,7 @@
 """Real-world evidence lab: emulate a target trial, then see what the design broke."""
 import streamlit as st
 
+from ma.rwe_weighting import analyse_iptw
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -86,6 +87,43 @@ def render(go_to=None):
                   "A STaRT-RWE-style read of the protocol your choices imply.")
     rows = [{"Item": i.item, "Status": i.status.capitalize(), "Note": i.note} for i in result.items]
     st.dataframe(rows, use_container_width=True, hide_index=True)
+
+
+    section_title("5", "Go beyond stratification: propensity-score IPTW",
+                  "Fit a propensity model using measured baseline covariates, apply stabilised inverse-probability "
+                  "weights, and inspect covariate balance and effective sample size.")
+    try:
+        weighted = analyse_iptw(cohort)
+        w1, w2, w3, w4 = st.columns(4)
+        w1.markdown(tile_html("IPTW risk difference", f"{weighted.risk_difference:+.2f} pp",
+                              "treated minus active comparator"), unsafe_allow_html=True)
+        w2.markdown(tile_html("Treated effective N", f"{weighted.ess_treated:.0f}",
+                              f"from {weighted.n_treated:,} treated"), unsafe_allow_html=True)
+        w3.markdown(tile_html("Comparator effective N", f"{weighted.ess_comparator:.0f}",
+                              f"from {weighted.n_comparator:,} comparators"), unsafe_allow_html=True)
+        w4.markdown(tile_html("Max |SMD| after weighting", f"{weighted.max_abs_smd_after:.3f}",
+                              "target convention: ≤0.10"), unsafe_allow_html=True)
+        st.caption(
+            f"Unweighted risks: {weighted.risk_treated:.2f}% treated vs "
+            f"{weighted.risk_comparator:.2f}% comparator. Propensity-score range: "
+            f"{weighted.propensity_min:.3f}–{weighted.propensity_max:.3f}; "
+            f"upper weight cap: {weighted.weight_cap:.2f}."
+        )
+        balance = [
+            {"Baseline covariate": name, "SMD before": weighted.balance_before[name],
+             "SMD after IPTW": weighted.balance_after[name]}
+            for name in weighted.balance_before
+        ]
+        st.dataframe(balance, use_container_width=True, hide_index=True)
+        for warning in weighted.warnings:
+            st.warning(warning)
+        st.info(
+            "IPTW targets balance on the covariates in the propensity model. It does not prove "
+            "exchangeability, fix positivity violations, or address unmeasured confounding. "
+            "The synthetic cohort deliberately retains unmeasured frailty."
+        )
+    except ValueError as exc:
+        st.error(f"IPTW analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
