@@ -16,6 +16,8 @@ st.set_page_config(
 # ---------- Design system (see ma/ui.py) ----------
 from ma.pages import interview as interview_page, radar as radar_page  # noqa: E402
 from ma.pages import forecast as forecast_page, pricing as pricing_page  # noqa: E402
+from ma.pages import mea as mea_page, gtn as gtn_page, itc as itc_page  # noqa: E402
+from ma.pages import negotiation as negotiation_page, critique as critique_page  # noqa: E402
 from ma.pages.common import get_progress  # noqa: E402
 from ma.ui import (  # noqa: E402
     inject_css, page_header, section_title, pill_html, tile_html, style_status,
@@ -503,9 +505,9 @@ MISSIONS = {
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
     ("Analyse", ["hta", "icer", "bim", "forecast", "erp", "launch"]),
-    ("Pricing & contracts", ["pricing"]),
-    ("Europe", ["jca"]),
-    ("Practise", ["objections"]),
+    ("Pricing & contracts", ["pricing", "mea", "gtn"]),
+    ("Europe", ["jca", "itc"]),
+    ("Practise", ["objections", "negotiation", "critique"]),
 ]
 MODULE_LABELS = {
     "home": "Home & learning path",
@@ -517,6 +519,11 @@ MODULE_LABELS = {
     "bim": "Budget impact",
     "forecast": "Market sizing & forecast",
     "pricing": "Pricing rules lab",
+    "mea": "Agreement designer",
+    "gtn": "US gross-to-net",
+    "itc": "Indirect comparison",
+    "negotiation": "Payer negotiation",
+    "critique": "Critique the submission",
     "erp": "Price referencing (ERP)",
     "launch": "Launch sequencing",
     "jca": "EU JCA & PICO scoping",
@@ -626,6 +633,20 @@ if module == "home":
             st.markdown(MISSIONS[first]["steps"][-1])
             st.button("Open mission →", key="open_first_mission", on_click=go_to, args=("missions", first))
 
+    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+    st.subheader("Practise for interviews")
+    practice = [
+        ("Interview prep", "8 timed cases, a scoring rubric and a question bank.", "interview"),
+        ("Payer negotiation", "Five rounds against a payer with hidden limits.", "negotiation"),
+        ("Critique the submission", "Find the flaws an HTA committee would find.", "critique"),
+    ]
+    pcols = st.columns(3)
+    for col, (title, body, key) in zip(pcols, practice):
+        with col.container(border=True):
+            st.markdown(f'<div class="ma-card-title">{title}</div><div class="ma-card-body">{body}</div>',
+                        unsafe_allow_html=True)
+            st.button("Open →", key=f"practice_{key}", on_click=go_to, args=(key,))
+
 elif module == "missions":
     page_header("Learn · Missions", "Practice missions",
                 "Pick a mission and work through it with the analysis modules. Each one is grounded in public "
@@ -662,6 +683,21 @@ elif module == "forecast":
 
 elif module == "pricing":
     pricing_page.render(convert, fmt_money)
+
+elif module == "mea":
+    mea_page.render()
+
+elif module == "gtn":
+    gtn_page.render()
+
+elif module == "itc":
+    itc_page.render()
+
+elif module == "negotiation":
+    negotiation_page.render()
+
+elif module == "critique":
+    critique_page.render()
 
 elif module == "hta":
     page_header("Analyse · HTA comparator", "Same evidence, nine different access outcomes",
