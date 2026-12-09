@@ -141,7 +141,12 @@ def _index(design: Design, p: Patient) -> int | None:
         return p.dx_day
     if design.index_rule == "random":
         return p.dx_day + (p.pid * 37) % 300
-    return p.rx_day if p.rx_day is not None else p.alt_day
+    if p.rx_day is not None:
+        return p.rx_day
+    if p.alt_day is not None:
+        return p.alt_day
+    # Untreated patients still need an index date comparable in the pathway.
+    return p.dx_day + (p.pid * 13) % 120
 
 
 def _arm(design: Design, p: Patient) -> str | None:
@@ -279,7 +284,7 @@ class Finding:
     code: str
     title: str
     severity: str
-    direction: str
+    mechanism: str
     message: str
     fix: str
 
@@ -290,7 +295,7 @@ def findings(design: Design, a: Analysis) -> list[Finding]:
     if design.index_rule == "dx" and a.immortal_days > 0:
         out.append(Finding(
             code="IMMORTAL_TIME", title="Immortal time bias", severity="negative",
-            direction="flatters the drug",
+            mechanism="Adds guaranteed event-free person-time to the exposed arm.",
             message=(f"Follow-up starts at the diagnosis code, but the prescription comes later: "
                      f"{a.immortal_days / YEAR:.0f} exposed person-years were guaranteed event-free "
                      f"before treatment began. Those days sit in the denominator with no possible event."),
@@ -300,7 +305,7 @@ def findings(design: Design, a: Analysis) -> list[Finding]:
     if design.index_rule == "random" and a.prevalent > 0:
         out.append(Finding(
             code="PREVALENT_USER", title="Prevalent-user bias", severity="negative",
-            direction="flatters the drug",
+            mechanism="Selects long-term survivors into the exposed arm.",
             message=(f"{a.prevalent} of {a.n_exposed} exposed patients were already on treatment at "
                      f"index. Long-term survivors are over-represented, so the arm is depleted of the "
                      f"patients who would have had the event early."),
@@ -310,7 +315,7 @@ def findings(design: Design, a: Analysis) -> list[Finding]:
     if design.comparator == "nonuser":
         out.append(Finding(
             code="CONFOUNDING_INDICATION", title="Confounding by indication", severity="negative",
-            direction="penalises the drug",
+            mechanism="Compares sicker treated patients with healthier untreated patients.",
             message=("GLP-1 is prescribed to the sickest patients, and non-users are the ones who "
                      "never needed intensification. Comparing against non-use compares sick with "
                      "well, not drug with drug."),
@@ -320,7 +325,7 @@ def findings(design: Design, a: Analysis) -> list[Finding]:
     if not design.censor_gaps and a.events_in_gap > 0:
         out.append(Finding(
             code="INFORMATIVE_CENSORING", title="Informative censoring", severity="caution",
-            direction="flatters the drug",
+            mechanism="Drops events but keeps their time at risk.",
             message=(f"{a.events_in_gap} events fell inside a period of disenrolment and never reach "
                      f"the dataset, while the time at risk stays in the denominator. Disenrolment "
                      f"tracks illness, so the loss is not random."),
@@ -329,7 +334,7 @@ def findings(design: Design, a: Analysis) -> list[Finding]:
     if "visits" not in design.adjust:
         out.append(Finding(
             code="RESIDUAL_CONFOUNDING", title="Residual confounding by health-seeking", severity="caution",
-            direction="penalises the drug",
+            mechanism="Leaves the health-seeking pathway unadjusted.",
             message=("Patients who see their doctor more often are both more likely to be prescribed "
                      "and more likely to have the event captured. Leaving visit frequency out of the "
                      "adjustment set leaves that pathway open."),
@@ -338,7 +343,7 @@ def findings(design: Design, a: Analysis) -> list[Finding]:
     if not design.exclude_prior_event:
         out.append(Finding(
             code="PREVALENT_EVENT", title="Prevalent outcome at baseline", severity="caution",
-            direction="penalises the drug",
+            mechanism="Mixes prevention with recurrence in the same cohort.",
             message=("Patients who already had the outcome before index are included, so the cohort "
                      "mixes prevention with recurrence and the baseline risk no longer matches the "
                      "question."),
