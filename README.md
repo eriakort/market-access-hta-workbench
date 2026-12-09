@@ -57,6 +57,6 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The suite covers currency conversion, the ERP cascade, the policy data files (format, dates, sources, loader validation) and a smoke test that renders every module. GitHub Actions runs it on Python 3.10 and 3.12 for every push and pull request to `main`.
+The suite covers currency conversion, the ERP cascade, the policy data files (format, dates, sources, loader validation) and a smoke test that renders every module. Dependencies are pinned in `requirements.txt` / `requirements-dev.txt` for reproducible installs and dependency scanning; the pinned stack needs Python 3.11 or newer, and GitHub Actions runs the suite on Python 3.11 and 3.13 for every push and pull request to `main`.
 
 All calculations are transparent and fully editable. Data is illustrative based on public HTA reports (2024–2026) and should be updated with your own research or local sources.

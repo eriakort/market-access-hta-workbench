@@ -1,7 +1,8 @@
-# streamlit>=1.65 is the version CI installs on Python 3.10 (the oldest tested).
-# The other lower bounds are conservative minimums; CI installs the newest
-# compatible versions. The <2 cap guards against a breaking Streamlit major release.
-streamlit>=1.65,<2
-pandas>=2.2
-numpy>=1.26
-plotly>=5.20
+# Fully pinned so installs are reproducible and the dependency security scan can
+# resolve versions. Streamlit 1.68 requires Python >=3.11, which is why CI now
+# tests 3.11 and 3.13 rather than 3.10. Bump a pin deliberately, then re-run the
+# test suite and the security scan.
+streamlit==1.68.0
+pandas==2.2.3
+numpy==2.3.5
+plotly==6.0.1
