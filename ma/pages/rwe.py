@@ -5,6 +5,7 @@ from ma.rwe_weighting import analyse_doubly_robust, analyse_iptw
 from ma.rwe_missingness import analyse_missing_outcomes
 from ma.rwe_sensitivity import calculate_e_value
 from ma.rwe_ipcw import analyse_ipcw
+from ma.rwe_bootstrap import bootstrap_aipw, bootstrap_ipcw
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -280,6 +281,34 @@ def render(go_to=None):
         )
     except ValueError as exc:
         st.error(f"IPCW analysis could not be estimated: {exc}")
+
+    section_title("10", "Quantify estimator uncertainty: patient-level bootstrap",
+                  "Resample patients and refit the nuisance models in each replicate. Compare percentile intervals with the AIPW influence-curve approximation.")
+    try:
+        with st.spinner("Running patient-level bootstrap (100 replicates per estimator)…"):
+            aipw_boot = bootstrap_aipw(cohort, n_bootstrap=100)
+            ipcw_boot = bootstrap_ipcw(cohort, n_bootstrap=100)
+        for label, result_boot in (("AIPW", aipw_boot), ("IPCW", ipcw_boot)):
+            st.markdown(f"**{label} bootstrap**")
+            b1, b2, b3, b4 = st.columns(4)
+            b1.markdown(tile_html("Risk difference", f"{result_boot.estimate:+.2f} pp",
+                                  "patient-level resampling"), unsafe_allow_html=True)
+            b2.markdown(tile_html("Bootstrap SE", f"{result_boot.standard_error:.2f} pp",
+                                  "replicate standard deviation"), unsafe_allow_html=True)
+            b3.markdown(tile_html("95% percentile CI",
+                                  f"{result_boot.ci_lower:+.2f} to {result_boot.ci_upper:+.2f} pp",
+                                  "percentile interval"), unsafe_allow_html=True)
+            b4.markdown(tile_html("Successful replicates",
+                                  f"{result_boot.successful_replicates}/{result_boot.requested_replicates}",
+                                  f"{result_boot.failed_replicates} failed"), unsafe_allow_html=True)
+        st.warning(
+            "Bootstrap intervals quantify sampling variability under this resampling scheme; they do not "
+            "remove confounding, selection bias, positivity violations, or model misspecification. "
+            "Percentile intervals can be unstable in small or highly weighted samples. A protocol should "
+            "pre-specify the resampling unit, replicate count, interval method, and handling of failed fits."
+        )
+    except ValueError as exc:
+        st.error(f"Bootstrap inference could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
