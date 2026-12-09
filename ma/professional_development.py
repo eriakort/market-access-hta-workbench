@@ -153,11 +153,13 @@ def policy_data_quality(path: str | Path | None = None, as_of: date | None = Non
                 category = "policy_fact"
                 if dataset == "thresholds":
                     category = "official_requirement"
-                    if any(term in note for term in ("benchmark", "proxy", "implicit", "not formal", "no published", "reference point")):
-                        category = "indicative_benchmark"
+                    # Explicit statements that no threshold exists take precedence
+                    # over generic mentions of negotiation or teaching assumptions.
                     if any(term in note for term in ("no fixed", "no formal", "negotiation", "added benefit")):
                         category = "no_fixed_threshold"
-                    if any(term in note for term in ("teaching", "illustrative", "assumption")):
+                    elif any(term in note for term in ("benchmark", "proxy", "implicit", "not formal", "no published", "reference point")):
+                        category = "indicative_benchmark"
+                    elif any(term in note for term in ("teaching", "illustrative", "assumption")):
                         category = "illustrative_assumption"
                 elif dataset == "hta_markets":
                     category = "market_status"
