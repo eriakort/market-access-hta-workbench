@@ -7,6 +7,7 @@ from ma.rwe_sensitivity import calculate_e_value
 from ma.rwe_ipcw import analyse_ipcw
 from ma.rwe_bootstrap import bootstrap_aipw, bootstrap_ipcw
 from ma.rwe_heterogeneity import analyse_subgroup_heterogeneity
+from ma.rwe_interactions import analyse_aipw_interactions
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -336,6 +337,35 @@ def render(go_to=None):
         )
     except ValueError as exc:
         st.error(f"Subgroup analysis could not be estimated: {exc}")
+
+    section_title("12", "Test treatment-by-subgroup interaction",
+                  "Compare the subgroup-specific AIPW risk differences directly. The contrast is the second subgroup RD minus the reference subgroup RD.")
+    try:
+        interactions = analyse_aipw_interactions(cohort)
+        if interactions.estimates:
+            interaction_rows = [{
+                "Potential modifier": item.dimension,
+                "Reference subgroup": item.reference_subgroup,
+                "Comparison subgroup": item.comparison_subgroup,
+                "Reference RD (pp)": round(item.reference_rd, 2),
+                "Comparison RD (pp)": round(item.comparison_rd, 2),
+                "Difference in RDs (pp)": round(item.interaction_contrast, 2),
+                "95% Wald CI (pp)": f"{item.ci_lower:+.2f} to {item.ci_upper:+.2f}",
+                "Wald p-value": f"{item.p_value:.3f}",
+            } for item in interactions.estimates]
+            st.dataframe(interaction_rows, use_container_width=True, hide_index=True)
+        for skipped in interactions.skipped:
+            st.caption(f"Not estimated: {skipped}")
+        st.warning(
+            "These are approximate Wald contrasts built from separate subgroup AIPW fits; the "
+            "standard error assumes the disjoint subgroup estimates are independent. The p-values "
+            "are exploratory, unadjusted for the two candidate modifiers, and do not establish "
+            "clinical effect modification. Confirmatory use requires a prespecified interaction "
+            "model, multiplicity strategy, adequate power, and sensitivity analyses. Residual "
+            "confounding and model misspecification can affect every subgroup estimate."
+        )
+    except ValueError as exc:
+        st.error(f"Interaction analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
