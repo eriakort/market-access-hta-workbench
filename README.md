@@ -11,6 +11,8 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 - **Interview Prep Hub** – Eight timed cases across pharma, consultancy and payer/HTA paths, with a preparation timer, model-answer outlines, common pitfalls and a five-part scoring rubric; a question bank with spaced repetition; progress you can download and reload as JSON.
 - **Policy Radar** – A quiz and flashcards on current pricing and HTA policy (US, UK, Germany, France, EU). Questions live in `data/policy_quiz.csv`, each with its source and last-verified date.
 - **HTA Comparator** – Same clinical package mapped to 9 different payer systems (status, eligibility, thresholds, restrictions).
+- **Market Sizing & Forecast** – Patient-based funnel (prevalence → diagnosed → treated → eligible → share), uptake curve, price change, persistence and loss of exclusivity; a mental-maths check and a ±20% sensitivity chart showing which drivers matter.
+- **Pricing Rules Lab** – Apply four rules: US Medicare negotiation ceiling (eligibility timing; 75/65/40% of non-FAMP), Germany's AMNOG guardrails and confidential-price option, France's EU list-price guarantee by ASMR, and UK VPAG/statutory scheme payments. Each states what it simplifies.
 - **Price Threshold & ICER Calculator** – Compare an ICER against country benchmarks, apply NICE's severity modifier (×1.2 / ×1.7 from absolute or proportional QALY shortfall), and solve for the confidential discount and maximum net price that reach each threshold.
 - **BIM Simulator** – Interactive near-term budget impact / PMPM with uptake, discounts, and optional cost offsets.
 - **ERP Cascade Simulator** – Model external reference pricing domino effects.
