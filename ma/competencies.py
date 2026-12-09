@@ -235,7 +235,8 @@ def numeric_cards(path=None):
 
 def review_queue(cards, progress=None, limit=MAX_CARDS):
     """Order cards through the existing Leitner boxes: lowest box first."""
-    state = progress or {}
+    state = dict(progress or {})
+    state.setdefault("questions", {})
     remaining = list(cards)
     queued = []
     while remaining and len(queued) < limit:
