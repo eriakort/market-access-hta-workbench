@@ -7,7 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import REPO_ROOT, app  # noqa: E402
+from helpers import REPO_ROOT, app, navigate  # noqa: E402
 
 from ma import progress as prog  # noqa: E402
 from ma import quiz  # noqa: E402
@@ -111,7 +111,7 @@ def test_progress_json_round_trip_and_validation():
 # ---------- Flows in the app ----------
 def _open(module):
     at = AppTest.from_file(APP, default_timeout=60).run()
-    at.sidebar.radio[0].set_value(module).run()
+    navigate(at, module)
     assert not at.exception
     return at
 
@@ -147,7 +147,7 @@ def test_mission_notes_survive_navigation():
     at = _open("missions")
     at.text_area[0].input("My corridor is £1,900–2,100").run()
     next(b for b in at.button if b.label == "Save notes").click().run()
-    at.sidebar.radio[0].set_value("hta").run()
-    at.sidebar.radio[0].set_value("missions").run()
+    navigate(at, "hta")
+    navigate(at, "missions")
     assert at.text_area[0].value == "My corridor is £1,900–2,100"
     assert not at.exception

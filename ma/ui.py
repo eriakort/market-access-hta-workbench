@@ -22,28 +22,37 @@ _CSS = """
 .block-container {{ max-width: 1180px; padding-top: 2.2rem; padding-bottom: 4rem; }}
 h1, h2, h3 {{ color: #0F172A; letter-spacing: -0.01em; }}
 
-/* Sidebar: white panel, radio styled as grouped navigation */
+/* Sidebar: white panel with collapsible navigation groups */
 [data-testid="stSidebar"] {{ border-right: 1px solid #E3E7ED; }}
 .ma-brand {{ display: flex; align-items: center; gap: 10px; padding: 2px 6px 14px; }}
 .ma-brand-mark {{ width: 34px; height: 34px; border-radius: 9px; background: #0F766E; display: flex;
   align-items: center; justify-content: center; flex-shrink: 0; }}
 .ma-brand-name {{ font-weight: 600; font-size: 15px; line-height: 1.2; color: #0F172A; }}
 .ma-brand-sub {{ font-size: 12px; color: #5B6576; }}
-/* Works with both radio markups: Streamlit >=1.66 wraps each option in a div,
-   older versions put the <label> directly in the group. */
-[data-testid="stSidebar"] [role="radiogroup"] {{ gap: 2px; width: 100%; align-items: stretch; }}
-[data-testid="stSidebar"] [role="radiogroup"] > * {{ position: relative; width: 100%; margin: 0; border-radius: 8px; }}
-[data-testid="stSidebar"] [role="radiogroup"] label {{ width: 100%; margin: 0; padding: 7px 10px; min-height: 36px;
-  box-sizing: border-box; align-items: center; border-radius: 8px; cursor: pointer; }}
-[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div > div:first-child,
-[data-testid="stSidebar"] label[data-baseweb="radio"] > div:first-child {{ display: none; }}
-[data-testid="stSidebar"] [role="radiogroup"] label p {{ font-size: 14px; font-weight: 500; color: #334155; }}
-[data-testid="stSidebar"] [role="radiogroup"] > *:hover {{ background: #F1F4F7; }}
-[data-testid="stSidebar"] [role="radiogroup"] > *:has(input:checked) {{ background: #E6F2F1; }}
-[data-testid="stSidebar"] [role="radiogroup"] > *:has(input:checked) p {{ color: #0F5F58; font-weight: 600; }}
-{group_css}
-[data-testid="stSidebar"] [data-testid="stRadio"], [data-testid="stSidebar"] [data-testid="stRadio"] > div {{ width: 100%; }}
-[data-testid="stSidebar"] [data-testid="stElementContainer"]:has([data-testid="stRadio"]) {{ width: 100% !important; }}
+/* Navigation: one collapsible expander per group, pages as buttons inside.
+   Scoped to the nav container (st-key-ma_nav) so other sidebar expanders keep their look. */
+.st-key-ma_nav {{ gap: 2px; }}
+.st-key-ma_nav [data-testid="stExpander"] details {{ border: none; background: transparent; }}
+.st-key-ma_nav [data-testid="stExpander"] summary {{ padding: 6px 10px; border-radius: 8px; background: transparent; }}
+.st-key-ma_nav [data-testid="stExpander"] summary:hover {{ background: #F1F4F7; }}
+.st-key-ma_nav [data-testid="stExpander"] summary p {{ font-size: 12px; font-weight: 600;
+  letter-spacing: 0.08em; text-transform: uppercase; color: #5B6576; }}
+.st-key-ma_nav [data-testid="stExpanderDetails"] {{ padding: 0 0 6px 0; border: none; }}
+.st-key-ma_nav [data-testid="stExpanderDetails"] [data-testid="stVerticalBlock"] {{ gap: 2px; }}
+.st-key-ma_nav .stButton button {{ justify-content: flex-start; text-align: left; border: none !important;
+  background: transparent !important; box-shadow: none !important; padding: 7px 10px 7px 26px; min-height: 36px;
+  border-radius: 8px; color: #334155 !important; }}
+.st-key-ma_nav .stButton button > div, .st-key-ma_nav .stButton button [data-testid="stMarkdownContainer"] {{
+  justify-content: flex-start; text-align: left; width: 100%; }}
+.st-key-ma_nav .stButton button p {{ font-size: 14px; font-weight: 500; text-align: left; }}
+.st-key-ma_nav .stButton button:hover {{ background: #F1F4F7 !important; color: #0F172A !important; }}
+.st-key-ma_nav .stButton button:focus:not(:active) {{ border: none; box-shadow: none; }}
+.st-key-ma_nav .stButton button[kind="primary"],
+.st-key-ma_nav .stButton button[data-testid="stBaseButton-primary"] {{ background: #E6F2F1 !important;
+  color: #0F5F58 !important; }}
+.st-key-ma_nav .stButton button[kind="primary"] p,
+.st-key-ma_nav .stButton button[data-testid="stBaseButton-primary"] p {{ font-weight: 600; color: #0F5F58; }}
+[data-testid="stSidebar"] .st-key-ma_nav + * {{ margin-top: 14px; }}
 .ma-side-note {{ font-size: 12px; color: #5B6576; line-height: 1.45; padding: 0 4px; }}
 
 /* Page header */
@@ -98,23 +107,8 @@ div[data-testid="stVerticalBlockBorderWrapper"] {{ border-radius: 12px; border-c
 
 
 def group_label_css(groups):
-    """CSS that draws a group label above the first item of each sidebar group.
-
-    groups: list of (label, [module keys]) in sidebar order.
-    """
-    rules, pos = [], 1
-    sel = '[data-testid="stSidebar"] [role="radiogroup"] > *:nth-child({n})'
-    starts = []
-    for label, keys in groups:
-        starts.append((pos, label))
-        pos += len(keys)
-    rules.append(",\n".join(sel.format(n=n) for n, _ in starts) + " { margin-top: 28px; }")
-    rules.append(",\n".join(sel.format(n=n) + "::before" for n, _ in starts) +
-                 " { position: absolute; top: -21px; left: 10px; font-size: 11px; font-weight: 600;"
-                 " letter-spacing: 0.08em; text-transform: uppercase; color: #5B6576; pointer-events: none; }")
-    for n, label in starts:
-        rules.append(sel.format(n=n) + '::before { content: "' + label + '"; }')
-    return "\n".join(rules)
+    """No longer needed: each group is a collapsible expander whose header is its label."""
+    return ""
 
 
 def inject_css(groups):

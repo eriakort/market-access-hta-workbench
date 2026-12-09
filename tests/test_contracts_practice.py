@@ -6,7 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import REPO_ROOT  # noqa: E402
+from helpers import REPO_ROOT, navigate  # noqa: E402
 
 from ma import critique as cq  # noqa: E402
 from ma import gtn, itc, mea  # noqa: E402
@@ -129,7 +129,7 @@ def test_critique_scoring():
 # ---------- Page flows ----------
 def _open(module):
     at = AppTest.from_file(APP, default_timeout=60).run()
-    at.sidebar.radio[0].set_value(module).run()
+    navigate(at, module)
     assert not at.exception, [e.message for e in at.exception]
     return at
 

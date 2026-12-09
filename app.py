@@ -569,8 +569,18 @@ with st.sidebar:
         '<div class="ma-brand-sub">HEOR → Market Access</div></span></div>',
         unsafe_allow_html=True,
     )
-    module = st.radio("Select module", list(MODULES), format_func=MODULES.get,
-                      key="nav", label_visibility="collapsed")
+    # Collapsible groups: one expander per MODULE_GROUPS entry, its pages as buttons.
+    # The current page lives in st.session_state["nav"] (not a widget key), so
+    # go_to() and other page links can set it from anywhere.
+    if st.session_state.get("nav") not in MODULES:
+        st.session_state["nav"] = next(iter(MODULES))
+    module = st.session_state["nav"]
+    with st.container(key="ma_nav"):  # the key adds the CSS class st-key-ma_nav used by ma/ui.py
+        for group, keys in MODULE_GROUPS:
+            with st.expander(group, expanded=module in keys):
+                for key in keys:
+                    st.button(MODULE_LABELS[key], key=f"nav_{key}", on_click=go_to, args=(key,),
+                              type="primary" if key == module else "secondary", use_container_width=True)
     st.markdown("<div style='height:18px'></div>", unsafe_allow_html=True)
     with st.expander("Exchange rates (per €1)"):
         for cur in CURRENCIES:

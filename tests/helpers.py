@@ -11,3 +11,8 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 import app  # noqa: E402,F401
+
+
+def navigate(at, key):
+    """Open a module the way a user does: click its button in the sidebar."""
+    return at.button(key=f"nav_{key}").click().run()
