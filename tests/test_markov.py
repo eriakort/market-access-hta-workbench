@@ -14,8 +14,9 @@ from ma import markov
 # ------------------------------------------------------------------ fixtures
 def _toy(cycles=10, p=0.1, cost_a=1000.0, util_a=0.8, cost_b=0.0, util_b=0.5,
          half_cycle=True, discount_rate=0.0, cycle_length=1.0):
-    """A two-state model: A leaks into absorbing B with probability p."""
-    states = (markov.State("A", cost_a, util_a), markov.State("B", cost_b, util_b))
+    """A two-state model: A leaks into absorbing, dead B with probability p."""
+    states = (markov.State("A", cost_a, util_a),
+              markov.State("B", cost_b, util_b, dead=True))
     return markov.MarkovModel(
         name="toy",
         states=states,
@@ -86,6 +87,15 @@ def test_absorbing_state_never_leaks():
     trace = markov.cohort_trace(_toy(cycles=20, p=0.2))
     assert np.all(np.diff(trace[:, 1]) >= -1e-12)
     assert trace[-1, 1] == pytest.approx(1.0 - 0.8 ** 20)
+
+
+def test_dead_state_must_be_absorbing():
+    """A state patients can leave is not death, however it is labelled."""
+    with pytest.raises(ValueError, match="marked dead but a patient can leave it"):
+        markov.MarkovModel(
+            "x", (markov.State("A"), markov.State("Dead", dead=True)),
+            np.array([[0.9, 0.1], [0.2, 0.8]]), (1.0, 0.0),
+        )
 
 
 def test_absorbing_states_are_reported():
