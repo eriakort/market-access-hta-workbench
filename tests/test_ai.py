@@ -31,8 +31,7 @@ def _request(answer=None, evidence=None, rubric=None):
         task="Name the barrier and the action.",
         answer=answer or ("Fills fell 20% while PA volume doubled and approvals fell 20 points, "
                           "so this is a step requirement and net price did not move."),
-        rubric=rubric or (ai.RubricPoint("volume", "Names the volume consequence", "the book", True),
-                          ai.RubricPoint("next", "Gives one next step", "", False)),
+        rubric=("<default>" if rubric is None else rubric),
         evidence=_evidence() if evidence is None else evidence,
         audience="an access lead",
         word_limit=90,
@@ -48,7 +47,7 @@ def stub():
         def do_POST(self):  # noqa: N802 - http.server API
             length = int(self.headers.get("Content-Length", 0))
             captured["path"] = self.path
-            captured["headers"] = dict(self.headers)
+            captured["headers"] = {k.lower(): v for k, v in self.headers.items()}
             captured["body"] = json.loads(self.rfile.read(length) or b"{}")
             payload = json.dumps(captured.get("reply", {})).encode()
             self.send_response(captured.get("status", 200))
@@ -229,7 +228,7 @@ def test_critique_ok_path_reports_only_supplied_citations(stub):
     assert "disclosure" in result.disclosure.lower()
     assert stub["path"] == "/v1/chat/completions"
     assert stub["body"]["temperature"] == 0
-    assert stub["headers"]["Authorization"] == "Bearer k"
+    assert stub["headers"]["authorization"] == "Bearer k"
 
 
 def test_provider_refusal_is_surfaced_as_a_refusal(stub):
