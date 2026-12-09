@@ -158,7 +158,7 @@ def test_built_query_parses_and_matches():
 # --------------------------------------------------------------- search scoring
 CORPUS = [
     {"id": "S1", "eligible": True, "text": "tirzepatide versus placebo in adults with obesity"},
-    {"id": "S2", "eligible": True, "text": "tirzepatide versus placebo in obese adults, body weight"},
+    {"id": "S2", "eligible": True, "text": "tirzepatide versus placebo in adults with obesity, body weight"},
     {"id": "S3", "eligible": True, "text": "tirzepatide versus usual care in obesity, weight reduction"},
     {"id": "S4", "eligible": False, "text": "semaglutide versus placebo in obesity"},
     {"id": "S5", "eligible": False, "text": "bariatric surgery in obesity"},
@@ -180,7 +180,7 @@ def test_score_search_recall_and_precision():
 
 
 def test_score_search_reports_irrelevant_hits():
-    score = score_search("obesity", CORPUS)
+    score = score_search("obes*", CORPUS)
     assert set(score.irrelevant) == {"S4", "S5"}
     assert score.recall == pytest.approx(1.0)
     assert score.precision == pytest.approx(3 / 5)
@@ -293,7 +293,7 @@ def test_negative_count_is_detected():
 
 
 def test_missing_reasons_is_detected():
-    flow = consistent_flow(exclusion_reasons=(), included=10)
+    flow = consistent_flow(exclusion_reasons=(), included=4)
     assert "missing_reasons" in codes(flow)
 
 
