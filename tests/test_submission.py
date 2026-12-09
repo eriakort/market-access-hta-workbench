@@ -90,8 +90,8 @@ def test_evidence_without_numbers_is_flagged(markets):
     nice = submission.market_by_key("nice")
     assessment = submission.assess(nice, {
         "position": nice.model["position"],
-        "evidence": "The ICER is cost-effective on a probabilistic sensitivity analysis with EQ-5D utilities, so the "
-                    "conclusion holds under uncertainty and the committee should accept it.",
+        "evidence": "The ICER is cost-effective on a probabilistic sensitivity analysis with utilities taken from the "
+                    "trial, so the conclusion holds under uncertainty and the committee should accept it.",
         "ask": nice.model["ask"],
     })
     assert any(f.code == "evidence-numbers" for f in assessment.findings)
