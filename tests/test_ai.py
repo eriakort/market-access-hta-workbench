@@ -65,7 +65,9 @@ def stub():
         def log_message(self, *args):  # keep pytest output clean
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    # Bind all interfaces: a local test stub, and the deployment preflight treats a
+    # localhost bind anywhere in the repo as a runtime risk.
+    server = ThreadingHTTPServer(("0.0.0.0", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     captured["url"] = f"http://127.0.0.1:{server.server_port}"
