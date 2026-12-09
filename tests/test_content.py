@@ -60,12 +60,23 @@ def test_uncovered_segments_have_tier_zero_and_no_friction():
         assert float(r["pa_pass"]) == 0
 
 
-def test_gtn_levers_are_percentages_of_wac():
+def test_gtn_levers_form_sane_segment_stacks():
     df = _read(GTN)
     assert set(df["kind"]) == {"pct"}
-    pct = df["default_pct"].astype(float)
-    assert pct.between(0, 100).all()
-    assert pct.sum() < 100, "the default stack must not wipe out the whole WAC"
+    assert df["default_pct"].astype(float).between(0, 100).all()
+    assert set(df["segment"]) <= {"Commercial", "Medicare Part D", "Medicaid & 340B", "All payers"}
+    assert set(df["default_on"]) <= {"True", "False"}
+    # A segment stack is its own levers plus the ones that apply to every payer.
+    # Rebates for different payer types are not additive, so each stack is
+    # checked on its own: even with every lever switched on, one segment must
+    # not deduct the whole of WAC.
+    for segment in ("Commercial", "Medicare Part D", "Medicaid & 340B"):
+        stack = df[df["segment"].isin([segment, "All payers"])]
+        assert not stack.empty, segment
+        assert stack["default_pct"].astype(float).sum() < 100, segment
+        defaults = stack[stack["default_on"] == "True"]
+        assert defaults["default_pct"].astype(float).sum() < 100, segment
+        assert not defaults.empty, f"{segment} opens with nothing switched on"
 
 
 def test_dossier_sections_have_required_elements():

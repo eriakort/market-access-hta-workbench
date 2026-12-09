@@ -259,11 +259,19 @@ def test_no_zopa_when_floor_exceeds_reservation():
 def test_payer_concedes_toward_the_company_floor():
     n = model.Negotiation(list_price=12000, company_floor=6000, payer_reservation=8000)
     first = n.payer_counter(concession=0.4)
-    n.add("company", 7800)
-    second = n.payer_counter(concession=0.4)
     assert first == pytest.approx(7200)
+    # The counter is derived from the transcript, not from hidden state, so the
+    # payer's own move has to be recorded before the next round concedes further.
+    n.add("company", 7800)
+    n.add("payer", first)
+    second = n.payer_counter(concession=0.4)
     assert second == pytest.approx(6720)
     assert 6000 <= second < first <= 8000
+
+
+def test_payer_counter_is_idempotent_for_an_unchanged_transcript():
+    n = model.Negotiation(list_price=12000, company_floor=6000, payer_reservation=8000)
+    assert n.payer_counter(concession=0.4) == n.payer_counter(concession=0.4)
 
 
 def test_agreement_is_detected_and_scored():
