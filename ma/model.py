@@ -466,11 +466,14 @@ def build_obesity_model() -> tuple[list[Strategy], DistSpec]:
     def annuity(p: Mapping[str, np.ndarray]) -> np.ndarray:
         """Discount factor for a constant annual flow over the horizon."""
         r, t = p["discount_rate"], p["horizon_years"]
-        return (1 - (1 + r) ** -t) / r
+        return np.where(r == 0, t, (1 - (1 + r) ** -t) / np.where(r == 0, 1, r))
+
+    def treated_years(p: Mapping[str, np.ndarray]) -> np.ndarray:
+        """Discounted years actually on therapy = persistence x horizon."""
+        return p["years_on_therapy"] * annuity(p)
 
     def drug_cost(p: Mapping[str, np.ndarray]) -> np.ndarray:
-        # Years treated = persistence x horizon, paid at the net price.
-        return p["annual_net_price"] * p["years_on_therapy"] * p["horizon_years"] * annuity(p)
+        return p["annual_net_price"] * treated_years(p)
 
     def std_cost(p: Mapping[str, np.ndarray]) -> np.ndarray:
         return p["standard_care_cost"] * annuity(p)
@@ -480,7 +483,7 @@ def build_obesity_model() -> tuple[list[Strategy], DistSpec]:
         Strategy(
             "Tirzepatide",
             cost=lambda p: drug_cost(p) + std_cost(p) - p["events_avoided"] * p["event_cost"] * annuity(p),
-            qaly=lambda p: p["utility_gain"] * p["years_on_therapy"] * p["horizon_years"],
+            qaly=lambda p: p["utility_gain"] * treated_years(p),
         ),
     ]
     return strategies, spec
