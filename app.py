@@ -505,6 +505,7 @@ MISSIONS = {
 # group labels generated from MODULE_GROUPS (so adding a module needs no CSS edit).
 from ma.pages import artefacts as artefacts_page
 from ma.pages import competency as competency_page
+from ma.pages import professional_development as professional_development_page
 from ma.pages import kpi as kpi_page
 from ma.pages import coverage as coverage_page
 from ma.pages import dashboard as dashboard_page
@@ -523,7 +524,7 @@ MODULE_GROUPS = [
                  "forecast", "erp", "launch"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "itc"]),
-    ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency", "kpi"]),
+    ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency", "professional_development", "kpi"]),
 ]
 MODULE_LABELS = {
     "home": "Home & learning path",
@@ -557,6 +558,7 @@ MODULE_LABELS = {
     "objections": "Payer objections",
     "dashboard": "Capability map",
     "competency": "Competency self-assessment",
+    "professional_development": "Professional development",
     "kpi": "Access KPI dashboard",
 }
 MODULES = {key: MODULE_LABELS[key] for _, keys in MODULE_GROUPS for key in keys}
@@ -1271,6 +1273,9 @@ elif module == "dashboard":
 
 elif module == "competency":
     competency_page.render(go_to)
+
+elif module == "professional_development":
+    professional_development_page.render()
 
 elif module == "kpi":
     kpi_page.render(go_to)
