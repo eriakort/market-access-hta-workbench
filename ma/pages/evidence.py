@@ -84,7 +84,7 @@ DEFAULT_REASONS = (
     ("Abstract only", 2),
 )
 
-_TONE = {DIRECT: "good", NMA: "good", NMA_CAUTION: "warn", MAIC: "warn", NOT_DEFENSIBLE: "bad"}
+_TONE = {DIRECT: "positive", NMA: "positive", NMA_CAUTION: "caution", MAIC: "caution", NOT_DEFENSIBLE: "negative"}
 
 
 def _study_frame(studies) -> pd.DataFrame:
@@ -153,9 +153,9 @@ def _search_tab():
     cols[1].markdown(tile_html("Precision", f"{score.precision:.0%}", f"{score.hits} records retrieved"),
                      unsafe_allow_html=True)
     cols[2].markdown(tile_html("Missed", str(len(score.missed)), "eligible studies not found",
-                               tone="bad" if score.missed else "good"), unsafe_allow_html=True)
+                               tone="negative" if score.missed else "positive"), unsafe_allow_html=True)
     cols[3].markdown(tile_html("Noise", str(len(score.irrelevant)), "records to screen and discard",
-                               tone="warn" if score.irrelevant else "good"), unsafe_allow_html=True)
+                               tone="caution" if score.irrelevant else "positive"), unsafe_allow_html=True)
 
     by_id = {record["id"]: record for record in CORPUS}
     left, right = st.columns(2)
