@@ -65,5 +65,11 @@ def test_policy_data_quality_flags_missing_provenance():
     assert us["needs_review"]
     assert "missing source URL" in us["issues"]
     assert us["classification"] == "indicative_benchmark"
+    smc = next(row for row in findings if row["market"] == "Scotland (SMC)")
+    assert smc["classification"] == "indicative_benchmark"
+    france = next(row for row in findings if row["market"] == "France (HAS/CEPS)")
+    assert france["classification"] == "no_fixed_threshold"
+    ireland = next(row for row in findings if row["market"] == "Ireland (NCPE)")
+    assert ireland["classification"] == "indicative_benchmark"
     england = next(row for row in findings if row["market"] == "England (NICE)")
     assert england["classification"] == "official_requirement"
