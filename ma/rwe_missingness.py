@@ -65,11 +65,15 @@ def analyse_missing_outcomes(
             continue
         if patient.event_day is not None and patient.event_day < index:
             continue
+        if min(patient.end_day, ADMIN_END) <= index:
+            continue
+        if patient.gap is not None and patient.gap[0] <= index < patient.gap[1]:
+            continue
 
         horizon = index + YEAR
         loss_day = min(patient.end_day, ADMIN_END)
-        if patient.gap is not None:
-            loss_day = min(loss_day, patient.gap[0])
+        if patient.gap is not None and patient.gap[1] > index and patient.gap[0] <= horizon:
+            loss_day = min(loss_day, max(index, patient.gap[0]))
 
         arm = arms[int(treated)]
         arm["n"] += 1
