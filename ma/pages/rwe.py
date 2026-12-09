@@ -4,6 +4,7 @@ import streamlit as st
 from ma.rwe_weighting import analyse_doubly_robust, analyse_iptw
 from ma.rwe_missingness import analyse_missing_outcomes
 from ma.rwe_sensitivity import calculate_e_value
+from ma.rwe_ipcw import analyse_ipcw
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -234,6 +235,51 @@ def render(go_to=None):
         )
     except ValueError as exc:
         st.error(f"Missing-outcome sensitivity analysis could not be estimated: {exc}")
+
+    section_title("9", "Adjust for incomplete follow-up: fixed-horizon IPCW",
+                  "Model the probability that each patient's one-year outcome is observed, conditional on treatment and measured baseline covariates. Stabilised inverse-probability-of-censoring weights reweight the observed outcomes.")
+    try:
+        ipcw = analyse_ipcw(cohort)
+        c1, c2, c3, c4 = st.columns(4)
+        c1.markdown(tile_html("IPCW risk difference", f"{ipcw.risk_difference:+.2f} pp",
+                              "treated minus active comparator"), unsafe_allow_html=True)
+        c2.markdown(tile_html("Treated observed", f"{ipcw.observed_treated:,}",
+                              f"{ipcw.observation_rate_treated:.1f}% of eligible"), unsafe_allow_html=True)
+        c3.markdown(tile_html("Comparator observed", f"{ipcw.observed_comparator:,}",
+                              f"{ipcw.observation_rate_comparator:.1f}% of eligible"), unsafe_allow_html=True)
+        c4.markdown(tile_html("Max |SMD| after", f"{ipcw.max_abs_smd_after:.3f}",
+                              "baseline covariate balance"), unsafe_allow_html=True)
+        st.caption(
+            f"Weighted risks: {ipcw.risk_treated:.2f}% treated vs {ipcw.risk_comparator:.2f}% comparator. "
+            f"Observation-model probability range: {ipcw.observation_probability_min:.3f}–"
+            f"{ipcw.observation_probability_max:.3f}; upper stabilised-weight cap: {ipcw.weight_cap:.2f}. "
+            f"Effective sample sizes: {ipcw.ess_treated:.0f} treated and {ipcw.ess_comparator:.0f} comparator."
+        )
+        censoring = [
+            {"Arm": "Treated", "Eligible": ipcw.n_treated, "Observed": ipcw.observed_treated,
+             "Censored before endpoint": ipcw.censored_treated,
+             "Observation rate": f"{ipcw.observation_rate_treated:.1f}%"},
+            {"Arm": "Active comparator", "Eligible": ipcw.n_comparator, "Observed": ipcw.observed_comparator,
+             "Censored before endpoint": ipcw.censored_comparator,
+             "Observation rate": f"{ipcw.observation_rate_comparator:.1f}%"},
+        ]
+        st.dataframe(censoring, use_container_width=True, hide_index=True)
+        balance = [
+            {"Baseline covariate": name, "SMD before": ipcw.balance_before[name],
+             "SMD after IPCW": ipcw.balance_after[name]}
+            for name in ipcw.balance_before
+        ]
+        st.dataframe(balance, use_container_width=True, hide_index=True)
+        for warning in ipcw.warnings:
+            st.warning(warning)
+        st.info(
+            "This is a fixed-horizon observation model: it estimates the probability that the one-year "
+            "endpoint is observed, then weights observed outcomes. A production analysis may need a "
+            "time-varying pooled-logistic censoring model, time-updated predictors, prespecified weight "
+            "truncation, and robust or bootstrap uncertainty estimates."
+        )
+    except ValueError as exc:
+        st.error(f"IPCW analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
