@@ -11,7 +11,8 @@ MAX_BOX = 3  # Leitner boxes: 1 = review soon, 3 = known
 
 
 def empty_progress():
-    return {"version": VERSION, "cases": {}, "questions": {}, "quiz": {}, "mission_notes": {}, "tests": []}
+    return {"version": VERSION, "cases": {}, "questions": {}, "quiz": {}, "mission_notes": {},
+            "tests": [], "competencies": {}}
 
 
 def record_case(progress, case_id, scores, notes=""):
@@ -44,6 +45,21 @@ def next_question(progress, question_ids):
     return min(question_ids, key=lambda q: (progress["questions"].get(q, 1), question_ids.index(q)))
 
 
+def record_competency(progress, ratings):
+    """Store a 1-4 self-rating per competency statement.
+
+    Idempotent on purpose: the competency map re-writes the current answers on every
+    render, so re-rating a statement replaces it rather than appending history.
+    """
+    clean = {}
+    for key, value in (ratings or {}).items():
+        if not isinstance(value, int) or not 1 <= value <= 4:
+            raise ValueError(f"rating for {key} must be an integer 1-4")
+        clean[key] = value
+    progress["competencies"] = clean
+    return progress
+
+
 def to_json(progress):
     return json.dumps(progress, indent=2, ensure_ascii=False)
 
@@ -54,9 +70,12 @@ def from_json(text):
     if not isinstance(data, dict) or data.get("version") != VERSION:
         raise ValueError("Not a Workbench progress file (version 1).")
     out = empty_progress()
-    for key in ("cases", "questions", "quiz", "mission_notes"):
+    for key in ("cases", "questions", "quiz", "mission_notes", "competencies"):
         if isinstance(data.get(key), dict):
             out[key] = data[key]
+    # Self-ratings must be integers 1-4; anything else in a hand-edited file is dropped.
+    out["competencies"] = {k: v for k, v in out["competencies"].items()
+                           if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 4}
     if isinstance(data.get("tests"), list):  # added later; older files simply have no tests
         out["tests"] = [t for t in data["tests"] if isinstance(t, dict)]
     return out
