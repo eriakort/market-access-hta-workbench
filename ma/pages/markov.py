@@ -210,11 +210,15 @@ def render() -> None:
 
     exposure = pd.DataFrame({
         "State": list(comparison.treatment.state_names),
-        "Years (drug arm)": list(comparison.treatment.time_in_state(cycle_length).values()),
-        "Years (standard care)": list(comparison.control.time_in_state(cycle_length).values()),
+        "Cohort-years (drug arm)": list(comparison.treatment.time_in_state().values()),
+        "Cohort-years (standard care)": list(comparison.control.time_in_state().values()),
     })
-    st.dataframe(exposure.style.format({"Years (drug arm)": "{:.2f}", "Years (standard care)": "{:.2f}"}),
+    st.dataframe(exposure.style.format({"Cohort-years (drug arm)": "{:.2f}",
+                                       "Cohort-years (standard care)": "{:.2f}"}),
                  hide_index=True, use_container_width=True)
+    st.caption(f"Cohort-years include time in the dead state. Years alive: "
+               f"{comparison.treatment.life_years:.2f} on the drug versus "
+               f"{comparison.control.life_years:.2f} on standard care. ")
     st.caption("If these years do not look clinically plausible, nothing downstream matters. Check that everyone "
                "eventually reaches the absorbing state, that the shares never exceed 1, and that total life-years "
                "are not longer than the horizon.")
