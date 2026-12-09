@@ -69,7 +69,8 @@ def render(go_to=None):
     weakest = diag.weak_domains[0]
 
     section_title("2", "Where you stand",
-                  "Weighted by how central the app judges each capability to access roles (weights 1–3, set in data/competencies.csv), not by how easy it is to fix.")
+                  "Weighted by how central the app judges each capability to access roles "
+                  "(weights 1–3, set in data/competencies.csv), not by how easy it is to fix.")
     tiles = st.columns(4)
     tiles[0].markdown(tile_html("Readiness", f"{diag.score}/100",
                                 f"{diag.band} · {diag.rated_count} of {diag.total} rated"), unsafe_allow_html=True)

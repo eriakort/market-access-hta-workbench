@@ -193,7 +193,6 @@ def test_malformed_row_is_rejected(tmp_path):
         comp.load(path)
 
 
-
 # --- review fixes -------------------------------------------------------------
 def test_cards_keep_caveats_for_unofficial_ranges():
     from ma.competencies import numeric_cards
