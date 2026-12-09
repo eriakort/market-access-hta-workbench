@@ -1,0 +1,60 @@
+"""Practice progress: case scores, question-bank boxes, quiz results and notes.
+
+Progress lives in the Streamlit session. Users keep it across visits by
+downloading it as JSON and uploading it again (no server-side storage).
+"""
+import json
+from datetime import datetime, timezone
+
+VERSION = 1
+MAX_BOX = 3  # Leitner boxes: 1 = review soon, 3 = known
+
+
+def empty_progress():
+    return {"version": VERSION, "cases": {}, "questions": {}, "quiz": {}, "mission_notes": {}}
+
+
+def record_case(progress, case_id, scores, notes=""):
+    """Store a rubric score (dict criterion -> 1..4) for a case attempt."""
+    for k, v in scores.items():
+        if not isinstance(v, int) or not 1 <= v <= 4:
+            raise ValueError(f"score for {k} must be an integer 1-4")
+    attempts = progress["cases"].setdefault(case_id, [])
+    attempts.append({"scores": dict(scores), "notes": notes,
+                     "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    return progress
+
+
+def case_average(attempt):
+    vals = list(attempt["scores"].values())
+    return sum(vals) / len(vals) if vals else 0.0
+
+
+def update_box(progress, question_id, knew_it):
+    """Leitner step: known -> next box (max 3); not known -> back to box 1."""
+    box = progress["questions"].get(question_id, 1)
+    progress["questions"][question_id] = min(box + 1, MAX_BOX) if knew_it else 1
+    return progress
+
+
+def next_question(progress, question_ids):
+    """Lowest box first; ties keep the bank's order. Unseen questions count as box 1."""
+    if not question_ids:
+        return None
+    return min(question_ids, key=lambda q: (progress["questions"].get(q, 1), question_ids.index(q)))
+
+
+def to_json(progress):
+    return json.dumps(progress, indent=2, ensure_ascii=False)
+
+
+def from_json(text):
+    """Parse an uploaded progress file, keeping only known sections."""
+    data = json.loads(text)
+    if not isinstance(data, dict) or data.get("version") != VERSION:
+        raise ValueError("Not a Workbench progress file (version 1).")
+    out = empty_progress()
+    for key in ("cases", "questions", "quiz", "mission_notes"):
+        if isinstance(data.get(key), dict):
+            out[key] = data[key]
+    return out
