@@ -119,9 +119,10 @@ def render() -> None:
     with left:
         with st.container(border=True):
             st.markdown("**States**")
+            seed_states = markov.example_models()[0].states
             states_seed = pd.DataFrame([
                 {"State": s.name, "Cost per cycle": s.cost, "Utility per year": s.utility, "What it means": s.note}
-                for s in markov.example_models()[0].states
+                for s in seed_states
             ])
             edited_states = st.data_editor(
                 states_seed, hide_index=True, use_container_width=True, key="mk_states",
@@ -132,8 +133,12 @@ def render() -> None:
                     "Utility per year": st.column_config.NumberColumn("Utility per year", min_value=0.0,
                                                                      max_value=1.0, step=0.01, format="%.2f"),
                 })
+            # Carry the dead flag by name: it drives life-years, and it is not an
+            # editable number, so it must survive a round-trip through the editor.
+            dead_by_name = {s.name: s.dead for s in seed_states}
             states = [markov.State(str(r["State"]), float(r["Cost per cycle"]), float(r["Utility per year"]),
-                                   str(r["What it means"])) for _, r in edited_states.iterrows()]
+                                   str(r["What it means"]), dead_by_name.get(str(r["State"]), False))
+                      for _, r in edited_states.iterrows()]
 
             st.divider()
             st.markdown("**Settings**")
