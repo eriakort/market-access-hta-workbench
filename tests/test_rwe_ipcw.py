@@ -49,7 +49,7 @@ def test_ipcw_requires_enough_eligible_patients():
 
 
 def test_ipcw_detects_no_censoring_in_a_fully_observed_cohort():
-    cohort = [replace(p, end_day=730, gap=None) for p in make_cohort()]
+    cohort = [replace(p, rx_day=min(p.rx_day, 365) if p.rx_day is not None else None,\n                      alt_day=min(p.alt_day, 365) if p.alt_day is not None else None,\n                      end_day=730, gap=None) for p in make_cohort()]
     result = analyse_ipcw(cohort)
     assert result.censored_treated == 0
     assert result.censored_comparator == 0
