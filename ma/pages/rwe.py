@@ -3,6 +3,7 @@ import streamlit as st
 
 from ma.rwe_weighting import analyse_doubly_robust, analyse_iptw
 from ma.rwe_missingness import analyse_missing_outcomes
+from ma.rwe_sensitivity import calculate_e_value
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -157,7 +158,32 @@ def render(go_to=None):
         st.error(f"Doubly robust analysis could not be estimated: {exc}")
 
 
-    section_title("7", "Stress-test incomplete follow-up",
+
+    section_title("7", "Quantify residual confounding: E-value",
+                  "Translate the AIPW marginal risks to a risk ratio and assess how strong an unmeasured "
+                  "confounder would need to be associated with treatment and outcome to explain away the point estimate.")
+    try:
+        evalue = calculate_e_value(dr.risk_treated, dr.risk_comparator)
+        ev1, ev2 = st.columns(2)
+        ev1.markdown(tile_html("AIPW risk ratio", f"{evalue.risk_ratio:.3f}",
+                               evalue.direction), unsafe_allow_html=True)
+        ev2.markdown(tile_html("E-value", f"{evalue.e_value:.2f}",
+                               "risk-ratio scale"), unsafe_allow_html=True)
+        st.info(
+            f"On the risk-ratio scale, an unmeasured confounder would need associations of at least "
+            f"{evalue.e_value:.2f}-fold with both treatment and outcome, conditional on measured covariates, "
+            "to explain away this point estimate under the E-value assumptions."
+        )
+        st.warning(
+            "This is a point-estimate E-value only. It is not a probability that confounding exists, "
+            "does not account for multiple unmeasured confounders or model misspecification, and does not "
+            "replace a confidence-limit E-value or a prespecified quantitative bias analysis. "
+            "The AIPW risks and this synthetic exercise are illustrative."
+        )
+    except ValueError as exc:
+        st.warning(f"E-value could not be calculated: {exc}")
+
+    section_title("8", "Stress-test incomplete follow-up",
                   "Retain eligible patients whose one-year outcome is not fully observed. Set the event risk "
                   "you believe applies to missing outcomes in each arm and see how the marginal risk difference moves.")
     try:
