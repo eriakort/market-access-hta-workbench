@@ -14,6 +14,7 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 - **Market Sizing & Forecast** – Patient-based funnel (prevalence → diagnosed → treated → eligible → share), uptake curve, price change, persistence and loss of exclusivity; a mental-maths check and a ±20% sensitivity chart showing which drivers matter.
 - **Pricing Rules Lab** – Apply four rules: US Medicare negotiation ceiling (eligibility timing; 75/65/40% of non-FAMP), Germany's AMNOG guardrails and confidential-price option, France's EU list-price guarantee by ASMR, and UK VPAG/statutory scheme payments. Each states what it simplifies.
 - **Price Threshold & ICER Calculator** – Compare an ICER against country benchmarks, apply NICE's severity modifier (×1.2 / ×1.7 from absolute or proportional QALY shortfall), and solve for the confidential discount and maximum net price that reach each threshold.
+- **Cost-Effectiveness Model** – An editable three-state Markov model (progression-free, progressed, dead) with half-cycle correction, discounting, treatment-effect waning, a stopping rule and the threshold price; a tornado diagram; probabilistic sensitivity analysis (cost-effectiveness plane, acceptability curve, EVPI); reference-case discount rates and perspectives for England, Canada, the Netherlands and France with sources; a localisation exercise; and seven payer objections, each tied to a scenario that shows its effect on the ICER. All inputs are illustrative.
 - **BIM Simulator** – Interactive near-term budget impact / PMPM with uptake, discounts, and optional cost offsets.
 - **ERP Cascade Simulator** – Model external reference pricing domino effects.
 - **Launch Sequencing Sketch** – Simple heuristic for ordering markets.
@@ -64,6 +65,6 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The suite covers currency conversion, the ERP cascade, the policy data files (format, dates, sources, loader validation) and a smoke test that renders every module. GitHub Actions runs it on Python 3.10 and 3.12 for every push and pull request to `main`.
+The suite covers currency conversion, the ERP cascade, the cost-effectiveness model (hand-checked first cycle, threshold price, PSA reproducibility, CEAC and EVPI), the policy data files (format, dates, sources, loader validation) and a smoke test that renders every module. GitHub Actions runs it on Python 3.10 and 3.12 for every push and pull request to `main`.
 
 All calculations are transparent and fully editable. Data is illustrative based on public HTA reports (2024–2026) and should be updated with your own research or local sources.

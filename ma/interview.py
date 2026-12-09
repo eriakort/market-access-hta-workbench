@@ -134,7 +134,7 @@ CASES = [
             "stopping treatment; utilities are mapped from a trial questionnaire; discontinuation is not modelled; "
             "lifetime horizon; 3.5% discounting.",
         ],
-        "modules": ["critique", "icer"],
+        "modules": ["critique", "cem", "icer"],
         "outline": [
             "Decision problem: is the comparator right? Other licensed medicines may be relevant comparators in the scope.",
             "Treatment effect after stopping: lifelong benefit after stopping is implausible; ask for waning and regain scenarios.",
