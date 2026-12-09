@@ -1,4 +1,4 @@
-"""Practice progress: case scores, question-bank boxes, quiz results and notes.
+"""Practice progress: case scores, question-bank boxes, quiz results, notes and knowledge tests.
 
 Progress lives in the Streamlit session. Users keep it across visits by
 downloading it as JSON and uploading it again (no server-side storage).
@@ -11,7 +11,7 @@ MAX_BOX = 3  # Leitner boxes: 1 = review soon, 3 = known
 
 
 def empty_progress():
-    return {"version": VERSION, "cases": {}, "questions": {}, "quiz": {}, "mission_notes": {}}
+    return {"version": VERSION, "cases": {}, "questions": {}, "quiz": {}, "mission_notes": {}, "tests": []}
 
 
 def record_case(progress, case_id, scores, notes=""):
@@ -57,4 +57,6 @@ def from_json(text):
     for key in ("cases", "questions", "quiz", "mission_notes"):
         if isinstance(data.get(key), dict):
             out[key] = data[key]
+    if isinstance(data.get("tests"), list):  # added later; older files simply have no tests
+        out["tests"] = [t for t in data["tests"] if isinstance(t, dict)]
     return out

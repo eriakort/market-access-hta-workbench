@@ -8,7 +8,7 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 
 ## Modules
 
-- **Interview Prep Hub** – Eight timed cases across pharma, consultancy and payer/HTA paths, with a preparation timer, model-answer outlines, common pitfalls and a five-part scoring rubric; a question bank with spaced repetition; progress you can download and reload as JSON.
+- **Interview Prep Hub** – Eight timed cases across pharma, consultancy and payer/HTA paths, with a preparation timer, model-answer outlines, common pitfalls and a five-part scoring rubric; a question bank of 68 questions (18 core, 50 senior-level across modelling, HTA strategy, pricing and contracting, RWE and leadership) with spaced repetition; a scored **Test your knowledge** mock test (random draw, optional timer, self-check against key points, results by category, weak answers sent back for review); progress you can download and reload as JSON.
 - **Policy Radar** – A quiz and flashcards on current pricing and HTA policy (US, UK, Germany, France, EU). Questions live in `data/policy_quiz.csv`, each with its source and last-verified date.
 - **HTA Comparator** – Same clinical package mapped to 9 different payer systems (status, eligibility, thresholds, restrictions).
 - **Market Sizing & Forecast** – Patient-based funnel (prevalence → diagnosed → treated → eligible → share), uptake curve, price change, persistence and loss of exclusivity; a mental-maths check and a ±20% sensitivity chart showing which drivers matter.

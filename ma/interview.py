@@ -298,3 +298,15 @@ QUESTIONS = [
      ["Need versus capacity to benefit; phased access by clinical priority.",
       "Risk that self-pay access widens inequalities; implementation and workforce limits."]),
 ]
+
+# Core bank (above) plus the 50 senior-level questions.
+from ma.senior_questions import SENIOR_QUESTIONS  # noqa: E402
+
+CORE_IDS = {q[0] for q in QUESTIONS}
+SENIOR_IDS = {q[0] for q in SENIOR_QUESTIONS}
+QUESTIONS = QUESTIONS + SENIOR_QUESTIONS
+LEVELS = ["All levels", "Core", "Senior"]
+
+
+def level_of(question_id):
+    return "Senior" if question_id in SENIOR_IDS else "Core"
