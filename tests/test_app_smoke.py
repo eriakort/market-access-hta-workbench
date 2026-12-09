@@ -46,3 +46,29 @@ def test_bim_applies_discount_once():
     metrics = {m.label: m.value for m in at.metric}
     # England default: list 2,500 GBP, 25% discount -> 1,875 net
     assert metrics["Net price per patient-year"] == "1,875 GBP"
+
+
+
+# --- page survives a browser refresh (kept in the URL as ?page=<key>) ---------
+def test_url_opens_the_page_it_names():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.query_params["page"] = "cem"
+    at.run()
+    assert not at.exception
+    assert at.session_state["nav"] == "cem"
+
+
+def test_navigating_writes_the_page_to_the_url():
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    assert at.query_params["page"] == ["home"] or at.query_params["page"] == "home"
+    navigate(at, "jca")
+    assert at.query_params["page"] in ("jca", ["jca"])
+
+
+def test_unknown_page_in_url_falls_back_to_home():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.query_params["page"] = "not-a-page"
+    at.run()
+    assert not at.exception
+    assert at.session_state["nav"] == "home"
+    assert at.query_params["page"] in ("home", ["home"])
