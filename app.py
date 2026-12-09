@@ -583,9 +583,16 @@ with st.sidebar:
     # Collapsible groups: one expander per MODULE_GROUPS entry, its pages as buttons.
     # The current page lives in st.session_state["nav"] (not a widget key), so
     # go_to() and other page links can set it from anywhere.
+    # The page is mirrored in the URL (?page=<key>), so a browser refresh, a bookmark or a
+    # shared link reopens the same page. A refresh starts a new session, so on the first
+    # run the URL decides; after that the session decides and the URL follows it.
+    if "nav" not in st.session_state and st.query_params.get("page") in MODULES:
+        st.session_state["nav"] = st.query_params["page"]
     if st.session_state.get("nav") not in MODULES:
         st.session_state["nav"] = next(iter(MODULES))
     module = st.session_state["nav"]
+    if st.query_params.get("page") != module:
+        st.query_params["page"] = module
     with st.container(key="ma_nav"):  # the key adds the CSS class st-key-ma_nav used by ma/ui.py
         for group, keys in MODULE_GROUPS:
             with st.expander(group, expanded=module in keys):
