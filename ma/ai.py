@@ -566,7 +566,17 @@ def critique(request: Request, cfg: Settings | None = None, *,
 
     body = " ".join(strengths + [g["comment"] for g in gaps] + [next_step])
     guard = validate(body, request)
-    declared = tuple(str(c) for c in parsed.get("citations", []) if str(c) in request.evidence.ids)
+    known = set(request.evidence.ids)
+    declared_all = tuple(str(c).strip() for c in parsed.get("citations", []) if str(c).strip())
+    declared = tuple(c for c in declared_all if c in known)
+    declared_unknown = tuple(dict.fromkeys(c for c in declared_all if c not in known))
+    if declared_unknown:
+        # The provider claimed a row we never supplied. Report it, never resolve it.
+        guard = Guardrails(citations=guard.citations,
+                           unknown_citations=tuple(dict.fromkeys(
+                               guard.unknown_citations + declared_unknown)),
+                           unsupported_numbers=guard.unsupported_numbers,
+                           over_limit=guard.over_limit, notes=guard.notes)
     citations = tuple(dict.fromkeys(guard.citations + declared))
 
     return Critique(status="ok", strengths=strengths, gaps=gaps, next_step=next_step,
