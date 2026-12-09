@@ -165,12 +165,20 @@ def test_flows_sum_to_the_totals():
     assert sum(f.cost for f in result.flows) == pytest.approx(result.undiscounted_cost)
 
 
-def test_time_in_state_sums_to_life_years():
+def test_time_in_state_sums_to_cohort_time():
     model = markov.example_models()[0]
     result = markov.evaluate(model)
-    years = result.time_in_state(model.cycle_length)
-    assert sum(years.values()) == pytest.approx(result.life_years)
+    years = result.time_in_state()
+    assert sum(years.values()) == pytest.approx(result.cohort_time)
     assert years["Dead"] > 0
+
+
+def test_life_years_excludes_the_dead_state():
+    """Every strategy would look identical if time dead counted as survival."""
+    result = markov.evaluate(_toy(cycles=20, p=0.2))
+    assert result.life_years < result.cohort_time
+    assert result.life_years == pytest.approx(result.cohort_time - result.time_in_state()["B"])
+    assert markov.evaluate(_toy(cycles=10, p=0.0)).life_years == pytest.approx(10.0)
 
 
 # ------------------------------------------------------- parameter overrides
@@ -184,11 +192,13 @@ def test_with_transition_sets_the_cell_and_keeps_the_row_at_one():
 def test_with_transition_rejects_an_impossible_value():
     with pytest.raises(ValueError, match="between 0 and 1"):
         _toy().with_transition("A", "B", 1.4)
+    # A row whose only exit is the cell being reduced cannot be rebalanced.
+    stuck = markov.MarkovModel(
+        "x", (markov.State("A"), markov.State("B"), markov.State("C")),
+        np.array([[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]), (1.0, 0.0, 0.0),
+    )
     with pytest.raises(ValueError, match="cannot reach 1"):
-        markov.MarkovModel(
-            "x", (markov.State("A"), markov.State("B"), markov.State("C")),
-            np.array([[0.5, 0.5, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]), (1.0, 0.0, 0.0),
-        ).with_transition("A", "B", 0.6)
+        stuck.with_transition("A", "B", 0.6)
 
 
 def test_with_states_sets_cost_and_utility():
