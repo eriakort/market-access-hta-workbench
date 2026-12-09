@@ -1,7 +1,7 @@
 """Real-world evidence lab: emulate a target trial, then see what the design broke."""
 import streamlit as st
 
-from ma.rwe_weighting import analyse_iptw
+from ma.rwe_weighting import analyse_doubly_robust, analyse_iptw
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -124,6 +124,36 @@ def render(go_to=None):
         )
     except ValueError as exc:
         st.error(f"IPTW analysis could not be estimated: {exc}")
+
+
+    section_title("6", "Cross-check: doubly robust AIPW",
+                  "Augmented inverse-probability weighting combines the propensity model with separate outcome "
+                  "models. Compare its marginal risk difference and uncertainty with IPTW.")
+    try:
+        dr = analyse_doubly_robust(cohort)
+        d1, d2, d3, d4 = st.columns(4)
+        d1.markdown(tile_html("AIPW risk difference", f"{dr.risk_difference:+.2f} pp",
+                              "marginal treated minus comparator"), unsafe_allow_html=True)
+        d2.markdown(tile_html("95% CI lower", f"{dr.ci_lower:+.2f} pp",
+                              "influence-curve approximation"), unsafe_allow_html=True)
+        d3.markdown(tile_html("95% CI upper", f"{dr.ci_upper:+.2f} pp",
+                              "influence-curve approximation"), unsafe_allow_html=True)
+        d4.markdown(tile_html("Standard error", f"{dr.standard_error:.2f} pp",
+                              f"{dr.n:,} eligible patients"), unsafe_allow_html=True)
+        st.caption(
+            f"Modelled marginal risks: {dr.risk_treated:.2f}% treated vs "
+            f"{dr.risk_comparator:.2f}% comparator. Propensity-score range: "
+            f"{dr.propensity_min:.3f}–{dr.propensity_max:.3f}."
+        )
+        for warning in dr.warnings:
+            st.warning(warning)
+        st.info(
+            "Double robustness is not a guarantee that this estimate is unbiased. It requires "
+            "the causal identification assumptions and at least one correctly specified nuisance "
+            "model; the interval is an educational approximation."
+        )
+    except ValueError as exc:
+        st.error(f"Doubly robust analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
