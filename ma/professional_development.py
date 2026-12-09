@@ -128,55 +128,72 @@ def assess_all(framework: tuple[Competency, ...], assessments: dict[str, Assessm
 
 
 def policy_data_quality(path: str | Path | None = None, as_of: date | None = None) -> list[dict]:
-    """Audit legacy threshold rows without treating proxies as official thresholds."""
-    import csv
-    path = Path(path or (ROOT / "data" / "thresholds.csv"))
-    as_of = as_of or date.today()
-    findings = []
-    with path.open(newline="", encoding="utf-8") as stream:
-        for row in csv.DictReader(stream):
-            note = (row.get("note") or "").lower()
-            url = (row.get("source_url") or "").strip()
-            verified = (row.get("verified") or "no").lower()
-            last = (row.get("last_verified") or "").strip()
-            category = "official_requirement"
-            if any(term in note for term in ("benchmark", "proxy", "implicit", "not formal", "no published", "reference point")):
-                category = "indicative_benchmark"
-            if any(term in note for term in ("no fixed", "no formal", "negotiation", "added benefit")):
-                category = "no_fixed_threshold"
-            if any(term in note for term in ("teaching", "illustrative", "assumption")):
-                category = "illustrative_assumption"
-            age_days = None
-            if last:
-                try:
-                    age_days = (as_of - date.fromisoformat(last)).days
-                except ValueError:
-                    age_days = None
-            issues = []
-            if not url:
-                issues.append("missing source URL")
-            if not last:
-                issues.append("missing verification date")
-            elif age_days is None or age_days < 0:
-                issues.append("invalid verification date")
-            elif age_days > 180:
-                issues.append(f"stale ({age_days} days since verification)")
-            if verified != "yes":
-                issues.append(f"verification status: {verified}")
-            if category != "official_requirement":
-                issues.append(category.replace("_", " "))
-            findings.append({
-                "market": row.get("market", ""),
-                "classification": category,
-                "source_url": url,
-                "last_verified": last,
-                "verified": verified,
-                "age_days": age_days,
-                "issues": issues,
-                "needs_review": bool(issues),
-            })
-    return findings
+    """Audit provenance across threshold, market-status, JCA and policy-quiz datasets.
 
+    This is a metadata audit, not a claim that the linked policy content has been
+    independently re-verified against the source.
+    """
+    import csv
+    as_of = as_of or date.today()
+    datasets = [(Path(path), "thresholds")] if path else [
+        (ROOT / "data" / "thresholds.csv", "thresholds"),
+        (ROOT / "data" / "hta_markets.csv", "hta_markets"),
+        (ROOT / "data" / "jca_facts.csv", "jca_facts"),
+        (ROOT / "data" / "policy_quiz.csv", "policy_quiz"),
+    ]
+    findings = []
+    for file_path, dataset in datasets:
+        with file_path.open(newline="", encoding="utf-8") as stream:
+            for index, row in enumerate(csv.DictReader(stream), start=1):
+                note = (row.get("note") or "").lower()
+                url = (row.get("source_url") or "").strip()
+                verified = (row.get("verified") or "not recorded").lower()
+                last = (row.get("last_verified") or "").strip()
+                record = row.get("market") or row.get("id") or row.get("topic") or f"row {index}"
+                category = "policy_fact"
+                if dataset == "thresholds":
+                    category = "official_requirement"
+                    if any(term in note for term in ("benchmark", "proxy", "implicit", "not formal", "no published", "reference point")):
+                        category = "indicative_benchmark"
+                    if any(term in note for term in ("no fixed", "no formal", "negotiation", "added benefit")):
+                        category = "no_fixed_threshold"
+                    if any(term in note for term in ("teaching", "illustrative", "assumption")):
+                        category = "illustrative_assumption"
+                elif dataset == "hta_markets":
+                    category = "market_status"
+                elif dataset == "jca_facts":
+                    category = "htA_policy_fact"
+                age_days = None
+                if last:
+                    try:
+                        age_days = (as_of - date.fromisoformat(last)).days
+                    except ValueError:
+                        age_days = None
+                issues = []
+                if not url:
+                    issues.append("missing source URL")
+                elif not url.startswith("https://"):
+                    issues.append("source URL is not HTTPS")
+                if not last:
+                    issues.append("missing verification date")
+                elif age_days is None or age_days < 0:
+                    issues.append("invalid verification date")
+                elif age_days > 180:
+                    issues.append(f"stale ({age_days} days since verification)")
+                if verified == "not recorded":
+                    issues.append("verification status not recorded")
+                elif verified != "yes":
+                    issues.append(f"verification status: {verified}")
+                if dataset == "thresholds" and category != "official_requirement":
+                    issues.append(category.replace("_", " "))
+                findings.append({
+                    "dataset": dataset, "market": row.get("market", ""),
+                    "record": record, "classification": category,
+                    "source_url": url, "last_verified": last,
+                    "verified": verified, "age_days": age_days,
+                    "issues": issues, "needs_review": bool(issues),
+                })
+    return findings
 
 EVIDENCE_PLAN_TEMPLATE = (
     {"id": "EP-01", "workstream": "Clinical and comparative evidence", "question": "What is the decision-relevant clinical benefit versus the relevant comparator?", "methods": "RCT appraisal; SLR/NMA or anchored ITC where justified", "deliverable": "Comparative evidence strategy and PICO matrix", "competencies": ["CO-01", "HTA-02", "SDS-02", "SA-02"]},
