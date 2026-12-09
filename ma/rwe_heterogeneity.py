@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from ma.rwe import Patient
+from ma.rwe import ADMIN_END, YEAR, Patient
 from ma.rwe_weighting import analyse_doubly_robust
 
 
@@ -39,10 +39,11 @@ def _estimate(
     label: str,
     minimum_arm: int,
 ) -> SubgroupEstimate | None:
+    cohort = [p for p in cohort if p.rx_day is not None or p.alt_day is not None]
     if len(cohort) < 2 * minimum_arm:
         return None
     treated = sum(p.rx_day is not None for p in cohort)
-    comparator = len(cohort) - treated
+    comparator = sum(p.rx_day is None and p.alt_day is not None for p in cohort)
     if min(treated, comparator) < minimum_arm:
         return None
     result = analyse_doubly_robust(cohort)
@@ -68,7 +69,21 @@ def analyse_subgroup_heterogeneity(
     """
     if minimum_arm < 10:
         raise ValueError("minimum_arm must be at least 10.")
-    eligible = [p for p in cohort if not p.prior_event]
+    eligible = []
+    for patient in cohort:
+        if patient.prior_event:
+            continue
+        treated = patient.rx_day is not None
+        index = patient.rx_day if treated else patient.alt_day
+        if index is None:
+            continue
+        if patient.event_day is not None and patient.event_day < index:
+            continue
+        if patient.gap and patient.gap[0] < index + YEAR:
+            continue
+        if min(patient.end_day, ADMIN_END) < index + YEAR:
+            continue
+        eligible.append(patient)
     definitions: tuple[tuple[str, str, Callable[[Patient], bool]], ...] = (
         ("Age", "Under 65", lambda p: p.age < 65),
         ("Age", "65 or older", lambda p: p.age >= 65),
