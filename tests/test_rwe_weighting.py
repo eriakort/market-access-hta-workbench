@@ -1,8 +1,8 @@
-"""Tests for propensity-score IPTW in the RWE learning lab."""
+"""Tests for IPTW and augmented inverse-probability weighting."""
 import pytest
 
 from ma.rwe import make_cohort
-from ma.rwe_weighting import analyse_iptw
+from ma.rwe_weighting import analyse_doubly_robust, analyse_iptw
 
 
 def test_iptw_is_reproducible_and_populates_both_arms():
@@ -40,3 +40,27 @@ def test_invalid_weight_trimming_is_rejected(quantile):
 def test_small_cohort_fails_with_clear_message():
     with pytest.raises(ValueError, match="20 eligible"):
         analyse_iptw(make_cohort(10))
+
+
+def test_aipw_is_reproducible_and_returns_finite_confidence_interval():
+    first = analyse_doubly_robust(make_cohort())
+    second = analyse_doubly_robust(make_cohort())
+    assert first == second
+    assert first.n == first.n_treated + first.n_comparator
+    assert first.n_treated > 0 and first.n_comparator > 0
+    assert first.ci_lower <= first.risk_difference <= first.ci_upper
+    assert first.standard_error >= 0
+    assert all(map(lambda x: x == x and abs(x) < 1e6,
+                   [first.risk_treated, first.risk_comparator, first.risk_difference,
+                    first.standard_error, first.ci_lower, first.ci_upper]))
+
+
+def test_aipw_explains_double_robustness_and_assumptions():
+    result = analyse_doubly_robust(make_cohort())
+    assert any("Double robustness" in item for item in result.warnings)
+    assert any("unmeasured confounding" in item for item in result.warnings)
+
+
+def test_aipw_rejects_tiny_cohort():
+    with pytest.raises(ValueError, match="20 eligible"):
+        analyse_doubly_robust(make_cohort(10))
