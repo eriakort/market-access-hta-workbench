@@ -230,7 +230,10 @@ def test_indexed_series_is_rebased_to_one_hundred():
     for key in keys:
         mean = sum(row[key] for row in baseline) / len(baseline)
         assert mean == pytest.approx(100, abs=0.5), (key, mean)
-        assert all(abs(row[key] - 100) < 15 for row in after), key
+    # The chart has to show the shift, and the metric that did not move has to stay flat.
+    moves = {key: max(abs(row[key] - 100) for row in after) for key in keys}
+    assert max(moves.values()) > 5
+    assert moves["Net price per TRx"] < 2
 
 
 def test_table_rows_are_one_per_month():
