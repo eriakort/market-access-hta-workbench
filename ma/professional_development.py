@@ -140,8 +140,10 @@ def policy_data_quality(path: str | Path | None = None, as_of: date | None = Non
             verified = (row.get("verified") or "no").lower()
             last = (row.get("last_verified") or "").strip()
             category = "official_requirement"
-            if any(term in note for term in ("benchmark", "proxy", "implicit", "not formal", "no published", "no fixed")):
+            if any(term in note for term in ("benchmark", "proxy", "implicit", "not formal", "no published", "reference point")):
                 category = "indicative_benchmark"
+            if any(term in note for term in ("no fixed", "no formal", "negotiation", "added benefit")):
+                category = "no_fixed_threshold"
             if any(term in note for term in ("teaching", "illustrative", "assumption")):
                 category = "illustrative_assumption"
             age_days = None
