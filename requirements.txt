@@ -3,10 +3,12 @@
 # 3.10 (which a Streamlit Community Cloud deployment may be running) gets the newest
 # versions that still support it. Without these lines the install fails on 3.10 and
 # the deployed app shows "Error running app". Bump a pin deliberately, then re-run
-# the test suite (CI covers 3.10, 3.11 and 3.13) and the security scan.
+# the test suite (CI covers 3.10–3.14) and the security scan. Every pin must have
+# prebuilt wheels for 3.10–3.14: pandas 2.2.3 had none for 3.14, which also broke
+# the Cloud install, so pandas is 2.3.3.
 streamlit==1.68.0; python_version >= "3.11"
 streamlit==1.65.0; python_version < "3.11"
-pandas==2.2.3
+pandas==2.3.3
 numpy==2.3.5; python_version >= "3.11"
 numpy==2.2.6; python_version < "3.11"
 plotly==6.0.1
