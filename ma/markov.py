@@ -264,6 +264,8 @@ class CohortResult:
     discounted_qaly: float
     undiscounted_cost: float
     undiscounted_qaly: float
+    cycle_length: float = 1.0
+    absorbing: tuple[int, ...] = ()   # states a patient cannot leave (usually Dead)
 
     @property
     def total_cost(self) -> float:
@@ -274,12 +276,26 @@ class CohortResult:
         return self.discounted_qaly
 
     @property
-    def life_years(self) -> float:
-        return float(self.exposure.sum())
+    def cohort_time(self) -> float:
+        """Total cohort-time in years, including time spent in the dead state."""
+        return float(self.exposure.sum()) * self.cycle_length
 
-    def time_in_state(self, cycle_length: float = 1.0) -> dict[str, float]:
-        """Undiscounted cohort-time (in years) spent in each state."""
-        totals = self.exposure.sum(axis=0) * cycle_length
+    @property
+    def life_years(self) -> float:
+        """Years alive per patient: cohort-time outside the absorbing states.
+
+        Counting the dead state here would make every strategy look identical, so
+        the absorbing states are excluded.
+        """
+        alive = float(self.exposure.sum())
+        if self.absorbing:
+            alive -= float(self.exposure[:, list(self.absorbing)].sum())
+        return alive * self.cycle_length
+
+    def time_in_state(self, cycle_length: float | None = None) -> dict[str, float]:
+        """Undiscounted cohort-time (in years) spent in each state, dead included."""
+        length = self.cycle_length if cycle_length is None else float(cycle_length)
+        totals = self.exposure.sum(axis=0) * length
         return {name: float(v) for name, v in zip(self.state_names, totals)}
 
     def trace_frame(self) -> dict[str, np.ndarray]:
@@ -315,6 +331,9 @@ def evaluate(model: MarkovModel) -> CohortResult:
         discounted_qaly=float((qaly * dfs).sum()),
         undiscounted_cost=float(cost.sum()),
         undiscounted_qaly=float(qaly.sum()),
+        cycle_length=model.cycle_length,
+        absorbing=tuple(i for i, s in enumerate(model.states)
+                        if np.isclose(model.transition[i, i], 1.0)),
     )
 
 
@@ -519,8 +538,8 @@ def example_models() -> tuple[MarkovModel, MarkovModel]:
         name="Standard care",
         states=states,
         transition=np.array([
-            [0.000, 1.000, 0.000],   # unreachable: nobody starts on treatment
-            [0.000, 0.955, 0.045],   # Off treatment -> Off / Dead
+            [0.860, 0.115, 0.025],   # unreachable from this start state, but kept
+            [0.000, 0.955, 0.045],   # well-formed so a shared lever can move it
             [0.000, 0.000, 1.000],
         ]),
         start=(0.0, 1.0, 0.0),
