@@ -59,7 +59,7 @@ CASES = [
             "Guardrail (GKV-FinStG 2022): with no added benefit against a patented comparator, the negotiated price must give "
             "annual therapy costs at least 10% below the comparator's.",
         ],
-        "modules": ["hta", "erp"],
+        "modules": ["pricing", "erp"],
         "outline": [
             "Diagnose why: wrong comparator (zVT) choice, subgroup split, immature endpoints, or evidence quality.",
             "Price consequence: the guardrail sets a ceiling at least 10% below the patented comparator's annual cost.",
@@ -86,7 +86,7 @@ CASES = [
             "net price €2,000 per patient-year.",
             "Reimbursement status by market from the HTA comparator (e.g. not covered for obesity in Germany or Italy).",
         ],
-        "modules": ["hta", "bim"],
+        "modules": ["forecast", "hta"],
         "outline": [
             "Structure: price × quantity, with quantity as a patient funnel: population → prevalence → diagnosed → treated → your share.",
             "Adjust the funnel per market for reimbursement: where obesity is not reimbursed, only self-pay demand remains.",
@@ -199,7 +199,7 @@ CASES = [
             "The negotiated-price ceiling falls with time on market: 75%, 65% and 40% of the non-federal average "
             "manufacturer price.",
         ],
-        "modules": ["hta"],
+        "modules": ["pricing"],
         "outline": [
             "Explain the asymmetry: small molecules face negotiation four years earlier than biologics.",
             "Show the ceiling schedule and that the ceiling is the lower of that percentage and the current net price.",

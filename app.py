@@ -15,9 +15,10 @@ st.set_page_config(
 
 # ---------- Design system (see ma/ui.py) ----------
 from ma.pages import interview as interview_page, radar as radar_page  # noqa: E402
+from ma.pages import forecast as forecast_page, pricing as pricing_page  # noqa: E402
 from ma.pages.common import get_progress  # noqa: E402
 from ma.ui import (  # noqa: E402
-    TONES, TONE_BORDERS, STATUS_TONES, inject_css, page_header, section_title, pill_html, tile_html, style_status,
+    inject_css, page_header, section_title, pill_html, tile_html, style_status,
 )
 
 # ---------- Data (unchanged) ----------
@@ -501,7 +502,8 @@ MISSIONS = {
 # group labels generated from MODULE_GROUPS (so adding a module needs no CSS edit).
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "bim", "erp", "launch"]),
+    ("Analyse", ["hta", "icer", "bim", "forecast", "erp", "launch"]),
+    ("Pricing & contracts", ["pricing"]),
     ("Europe", ["jca"]),
     ("Practise", ["objections"]),
 ]
@@ -513,6 +515,8 @@ MODULE_LABELS = {
     "hta": "HTA comparator",
     "icer": "Price & ICER",
     "bim": "Budget impact",
+    "forecast": "Market sizing & forecast",
+    "pricing": "Pricing rules lab",
     "erp": "Price referencing (ERP)",
     "launch": "Launch sequencing",
     "jca": "EU JCA & PICO scoping",
@@ -652,6 +656,12 @@ elif module == "interview":
 
 elif module == "radar":
     radar_page.render()
+
+elif module == "forecast":
+    forecast_page.render(CURRENCIES)
+
+elif module == "pricing":
+    pricing_page.render(convert, fmt_money)
 
 elif module == "hta":
     page_header("Analyse · HTA comparator", "Same evidence, nine different access outcomes",
