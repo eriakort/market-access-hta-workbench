@@ -2,7 +2,8 @@
 import pandas as pd
 import streamlit as st
 
-from ma import submission
+from ma import ai, submission
+from ma.pages import aicritique
 from ma.ui import page_header, pill_html, section_title, tile_html
 
 STATE = "submission_drafts"
@@ -51,6 +52,23 @@ def _part_block(market: submission.Market, part: submission.Part, scored: submis
         unsafe_allow_html=True,
     )
     _element_checklist(part, scored)
+
+
+def _ai_evidence(market: submission.Market) -> ai.EvidencePack:
+    """The sourced rows a critique may use: this market's rules and its source."""
+    return ai.pack([
+        {"label": "Market", "value": market.market},
+        {"label": "Body and framework", "value": f"{market.body} — {market.framework}"},
+        {"label": "Decision rule", "value": market.decision},
+        {"label": "What differs from other markets", "value": market.difference},
+        {"label": "Source", "value": market.source_title, "source_url": market.source_url,
+         "last_verified": market.last_verified},
+    ])
+
+
+def _ai_rubric(part: submission.Part, scored: submission.PartScore) -> tuple[ai.RubricPoint, ...]:
+    return tuple(ai.RubricPoint(code=e.code, label=e.label, why=e.why, met=e.label in scored.covered)
+                 for e in part.elements)
 
 
 def render() -> None:
@@ -119,14 +137,29 @@ def render() -> None:
             unsafe_allow_html=True,
         )
 
-    section_title("3", "The model answer", "Same product, same data — written for this body.")
+    section_title("3", "Optional AI critique", "A second reader, governed — or nothing at all when no provider is configured.")
+    part_titles = {part.key: part.title for part in market.parts}
+    part_key = st.selectbox("Part to critique", list(part_titles), format_func=part_titles.get,
+                            key=f"sub_ai_part_{market.key}")
+    part = market.part(part_key)
+    aicritique.panel(
+        key=f"sub_{market.key}_{part.key}",
+        task=part.prompt,
+        answer=st.session_state.get(_key(market, part.key)) or "",
+        rubric=_ai_rubric(part, assessment.part(part.key)),
+        evidence=_ai_evidence(market),
+        audience=f"{market.body} reviewers",
+        word_limit=max(part.word_budget, 60),
+    )
+
+    section_title("4", "The model answer", "Same product, same data — written for this body.")
     model = submission.assess(market, market.model_drafts())
     st.caption(f"Model answer scores {model.score:.0f}/100 against {market.body}.")
     for part in market.parts:
         st.markdown(f"**{part.title}.** {market.model[part.key]}")
     st.caption(f"Source: {market.source_title} — {market.source_url} (verified {market.last_verified}).")
 
-    section_title("4", "What changes between markets", "The lesson that survives the exam.")
+    section_title("5", "What changes between markets", "The lesson that survives the exam.")
     st.dataframe(pd.DataFrame(submission.differences()), hide_index=True, use_container_width=True)
     st.caption(
         "The product does not change. The comparator, the outcome that decides, the threshold and the ask all do — "
