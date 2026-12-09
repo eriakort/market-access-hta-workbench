@@ -3,7 +3,8 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from ma import kpi
+from ma import ai, kpi
+from ma.pages import aicritique
 from ma.ui import page_header, pill_html, section_title, tile_html
 
 
@@ -18,6 +19,22 @@ def _labels(cases):
 
 def _severity_tone(severity):
     return "negative" if severity == "high" else "caution"
+
+
+def _evidence(case, diag):
+    """The only facts the optional critique may use: the tiles plus their source."""
+    rows = [{"label": t["label"], "value": t["value"], "source_title": case.source_title,
+             "source_url": case.source_url, "last_verified": case.last_verified,
+             "verified": case.verified == "yes"} for t in kpi.tiles(diag.months)]
+    rows.append({"label": "Payer segment", "value": case.segment,
+                 "source_title": case.source_title, "source_url": case.source_url,
+                 "last_verified": case.last_verified, "verified": case.verified == "yes"})
+    return ai.pack(rows)
+
+
+def _rubric(case, assessment):
+    return tuple(ai.RubricPoint(code=e.code, label=e.label, why=e.why,
+                                met=e.label in assessment.covered) for e in case.elements)
 
 
 def _show_result(case, assessment, diag):
@@ -57,7 +74,16 @@ def _show_result(case, assessment, diag):
     st.markdown(case.evidence_note)
     st.markdown("**Model action**")
     st.markdown(f"> {case.model_action}")
-    st.download_button("Download this case as Markdown", kpi.case_markdown(case, assessment),
+
+    key = f"kpi_{case.id}"
+    aicritique.panel(key=key, task=f"{case.question} {case.action_prompt}",
+                     answer=st.session_state.get(f"kpi_action_{case.id}") or "",
+                     rubric=_rubric(case, assessment), evidence=_evidence(case, diag),
+                     audience="an access lead in a launch review", word_limit=90)
+
+    st.download_button("Download this case as Markdown",
+                       kpi.case_markdown(case, assessment)
+                       + ai.artefact_footer(aicritique.stored(key)),
                        file_name=f"kpi-{case.id}.md", mime="text/markdown", key=f"kpi_md_{case.id}")
     st.caption(f"{case.source_title} · last checked {case.last_verified} · verified: {case.verified}")
 
