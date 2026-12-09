@@ -162,7 +162,7 @@ def policy_data_quality(path: str | Path | None = None, as_of: date | None = Non
                 elif dataset == "hta_markets":
                     category = "market_status"
                 elif dataset == "jca_facts":
-                    category = "htA_policy_fact"
+                    category = "hta_policy_fact"
                 age_days = None
                 if last:
                     try:
