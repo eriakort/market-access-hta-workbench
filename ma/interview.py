@@ -108,7 +108,7 @@ CASES = [
         "brief": "A biotech has a one-time gene therapy with a US list price of $2.1m. In which order should it launch in "
                  "Europe and Canada, and what deal structures protect the price?",
         "data": ["ERP cascade defaults (simplified country rules).", "Mission 9 and Mission 10 set-ups."],
-        "modules": ["erp", "launch"],
+        "modules": ["erp", "mea"],
         "outline": [
             "Map who references whom: list prices travel through ERP, confidential discounts do not.",
             "Launch first where price is set freely or on value and is not quickly referenced; delay markets whose low price "
@@ -134,7 +134,7 @@ CASES = [
             "stopping treatment; utilities are mapped from a trial questionnaire; discontinuation is not modelled; "
             "lifetime horizon; 3.5% discounting.",
         ],
-        "modules": ["icer"],
+        "modules": ["critique", "icer"],
         "outline": [
             "Decision problem: is the comparator right? Other licensed medicines may be relevant comparators in the scope.",
             "Treatment effect after stopping: lifelong benefit after stopping is implausible; ask for waning and regain scenarios.",
@@ -155,7 +155,7 @@ CASES = [
         "brief": "Overall survival data are immature and the ICER ranges from £30,000 to £55,000 depending on extrapolation. "
                  "Propose an agreement that lets patients access the drug while the uncertainty is resolved.",
         "data": ["Mission 5 and Mission 7 set-ups.", "Price & ICER calculator for the discount needed at each ICER."],
-        "modules": ["icer"],
+        "modules": ["mea", "icer"],
         "outline": [
             "Name the uncertainty precisely: OS extrapolation, not response rate.",
             "Choose the instrument: time-limited managed access with data collection, plus a confidential discount.",
@@ -176,7 +176,7 @@ CASES = [
         "brief": "A country manager asks you, in the corridor, what the EU Joint Clinical Assessment changes for their "
                  "launch. You have three minutes.",
         "data": ["JCA in brief (sourced facts) in the EU JCA module."],
-        "modules": ["jca"],
+        "modules": ["jca", "itc"],
         "outline": [
             "What it is: one EU clinical assessment of relative effectiveness, currently for oncology medicines and ATMPs; "
             "orphan medicines from 2028.",
