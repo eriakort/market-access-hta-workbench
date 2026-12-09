@@ -8,6 +8,8 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 
 ## Modules
 
+- **Interview Prep Hub** – Eight timed cases across pharma, consultancy and payer/HTA paths, with a preparation timer, model-answer outlines, common pitfalls and a five-part scoring rubric; a question bank with spaced repetition; progress you can download and reload as JSON.
+- **Policy Radar** – A quiz and flashcards on current pricing and HTA policy (US, UK, Germany, France, EU). Questions live in `data/policy_quiz.csv`, each with its source and last-verified date.
 - **HTA Comparator** – Same clinical package mapped to 9 different payer systems (status, eligibility, thresholds, restrictions).
 - **Price Threshold & ICER Calculator** – Compare an ICER against country benchmarks, apply NICE's severity modifier (×1.2 / ×1.7 from absolute or proportional QALY shortfall), and solve for the confidential discount and maximum net price that reach each threshold.
 - **BIM Simulator** – Interactive near-term budget impact / PMPM with uptake, discounts, and optional cost offsets.
@@ -27,7 +29,7 @@ streamlit run app.py
 
 ## Design
 
-The interface follows the redesign canvas (grouped sidebar, page headers, cards, KPI tiles, status colours). The theme lives in `.streamlit/config.toml` (colours, Inter and Space Grotesk fonts) and one CSS block at the top of `app.py`; small helpers (`page_header`, `section_title`, `tile_html`, `style_status`) keep pages consistent. Styling never changes a calculation: a regression check compares every metric and table before and after design changes.
+Shared UI lives in `ma/ui.py`; modules outside `app.py` live in `ma/pages/`. The interface follows the redesign canvas (grouped sidebar, page headers, cards, KPI tiles, status colours). The theme lives in `.streamlit/config.toml` (colours, Inter and Space Grotesk fonts) and one CSS block at the top of `app.py`; small helpers (`page_header`, `section_title`, `tile_html`, `style_status`) keep pages consistent. Styling never changes a calculation: a regression check compares every metric and table before and after design changes.
 
 ## Policy data
 
