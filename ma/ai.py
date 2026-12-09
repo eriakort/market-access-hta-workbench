@@ -216,6 +216,9 @@ class EvidencePack:
     def __bool__(self) -> bool:
         return bool(self.rows)
 
+    def __len__(self) -> int:
+        return len(self.rows)
+
     @property
     def ids(self) -> tuple[str, ...]:
         return tuple(r.id for r in self.rows)
