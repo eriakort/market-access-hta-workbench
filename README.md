@@ -46,7 +46,7 @@ The Professional Development page uses an original Workbench operationalisation 
 
 Integrated evidence plans connect clinical/comparative evidence, economic value and affordability, RWE, patient-centred outcomes, HTA/payer requirements, and delivery governance. Plans and portfolio evidence can be exported as JSON and restored in a later session.
 
-The policy-data quality review audits provenance metadata across thresholds, HTA market status, EU JCA facts and policy quiz datasets. It distinguishes official requirements, indicative benchmarks, systems without a fixed threshold, and illustrative assumptions. A clean metadata row does not prove the policy content is current; primary-source verification remains necessary.
+The policy-data quality review audits provenance metadata across thresholds, HTA market status, EU JCA facts and policy quiz datasets. It distinguishes official requirements, indicative benchmarks, systems without a fixed threshold, and illustrative assumptions. A clean metadata row does not prove the policy content is current; primary-source verification remains necessary. The audit gives an explicit teaching proxy precedence over generic teaching-assumption language, while a market with no fixed threshold remains separately classified.
 
 ## Policy data
 
