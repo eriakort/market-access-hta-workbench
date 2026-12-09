@@ -533,8 +533,6 @@ MODULE_LABELS = {
     "dashboard": "Capability map",
 }
 MODULES = {key: MODULE_LABELS[key] for _, keys in MODULE_GROUPS for key in keys}
-# Which modules this session has opened — the capability map scores exposure from this.
-st.session_state.setdefault("visited", set()).add(module)
 st.session_state["module_labels"] = MODULE_LABELS
 inject_css(MODULE_GROUPS)
 
@@ -574,6 +572,9 @@ with st.sidebar:
     )
 
 # ---------- Modules ----------
+# Which modules this session has opened — the capability map scores exposure from this.
+st.session_state.setdefault("visited", set()).add(module)
+
 if module == "home":
     page_header(
         "Market Access Workbench", "Practise market access the way payers decide",
