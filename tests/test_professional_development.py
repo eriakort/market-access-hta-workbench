@@ -73,3 +73,7 @@ def test_policy_data_quality_flags_missing_provenance():
     assert ireland["classification"] == "indicative_benchmark"
     england = next(row for row in findings if row["market"] == "England (NICE)")
     assert england["classification"] == "official_requirement"
+    datasets = {row["dataset"] for row in findings}
+    assert {"thresholds", "hta_markets", "jca_facts", "policy_quiz"} <= datasets
+    jca = next(row for row in findings if row["dataset"] == "jca_facts")
+    assert "verification status not recorded" in jca["issues"]
