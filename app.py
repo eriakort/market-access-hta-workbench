@@ -505,12 +505,13 @@ from ma.pages import dashboard as dashboard_page
 from ma.pages import gtn as gtn_page
 from ma.pages import markov as markov_page
 from ma.pages import audit as audit_page
+from ma.pages import evidence as evidence_page
 from ma.pages import negotiation as negotiation_page
 from ma.pages import psa as psa_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "psa", "markov", "audit", "bim", "erp", "launch"]),
+    ("Analyse", ["hta", "icer", "psa", "markov", "audit", "evidence", "bim", "erp", "launch"]),
     ("Access & pricing", ["coverage", "gtn", "negotiation"]),
     ("Europe", ["jca"]),
     ("Practise", ["artefacts", "objections", "dashboard"]),
@@ -525,6 +526,7 @@ MODULE_LABELS = {
     "psa": "Uncertainty (PSA)",
     "markov": "Markov cohort model",
     "audit": "Model audit",
+    "evidence": "Evidence synthesis",
     "bim": "Budget impact",
     "erp": "Price referencing (ERP)",
     "launch": "Launch sequencing",
@@ -1166,6 +1168,8 @@ elif module == "markov":
 
 elif module == "audit":
     audit_page.render()
+elif module == "evidence":
+    evidence_page.render()
 
 elif module == "coverage":
     coverage_page.render()
