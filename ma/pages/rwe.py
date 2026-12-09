@@ -1,0 +1,99 @@
+"""Real-world evidence lab: emulate a target trial, then see what the design broke."""
+import streamlit as st
+
+from ma.rwe import (
+    ADJUSTERS,
+    COMPARATORS,
+    INDEX_RULES,
+    Design,
+    evaluate,
+    make_cohort,
+)
+from ma.ui import page_header, pill_html, section_title, tile_html
+
+
+@st.cache_data(show_spinner=False)
+def _cohort():
+    return make_cohort()
+
+
+def render(go_to=None):
+    cohort = _cohort()
+    page_header(
+        "Analyse · Real-world evidence",
+        "Design the trial you wish you had run",
+        "A claims database, a new medicine and a cardiovascular outcome. The drug is genuinely "
+        "protective, yet most designs will still get the answer wrong. Build the emulated trial and "
+        "watch the estimate move.",
+        chip="New",
+    )
+
+    section_title("1", "Your protocol", "Every control below maps to a documented pitfall.")
+    c1, c2, c3 = st.columns(3)
+    index_rule = c1.radio("Index date", list(INDEX_RULES), format_func=INDEX_RULES.get, key="rwe_index")
+    comparator = c2.radio("Comparator", list(COMPARATORS), format_func=COMPARATORS.get, key="rwe_comp")
+    adjust = c3.multiselect("Adjustment set", list(ADJUSTERS),
+                            default=["age", "prior_cvd", "visits"],
+                            format_func=ADJUSTERS.get, key="rwe_adjust")
+    d1, d2 = st.columns(2)
+    censor = d1.checkbox("Censor at gaps in enrolment", value=True, key="rwe_censor")
+    excl = d2.checkbox("Exclude prior cardiovascular events", value=True, key="rwe_excl")
+
+    design = Design(index_rule=index_rule, comparator=comparator, adjust=tuple(adjust),
+                    censor_gaps=censor, exclude_prior_event=excl)
+    result = evaluate(cohort, design)
+    a, ref = result.analysis, result.reference
+
+    section_title("2", "What your design estimates",
+                  "One-year risk of the outcome, standardised over the adjustment set you chose.")
+    gap_tone = "positive" if abs(result.bias) < 0.25 else "negative"
+    tiles = st.columns(4)
+    tiles[0].markdown(tile_html("Your risk difference", f"{a.rd:+.1f} pp",
+                                f"{a.n_exposed:,} vs {a.n_comparator:,} patients"), unsafe_allow_html=True)
+    tiles[1].markdown(tile_html("Reference design", f"{ref.rd:+.1f} pp",
+                                "new-user, active comparator, fully adjusted"), unsafe_allow_html=True)
+    tiles[2].markdown(tile_html("Gap to reference", f"{result.bias:+.1f} pp",
+                                result.direction, tone=gap_tone), unsafe_allow_html=True)
+    tiles[3].markdown(tile_html("Protocol checklist", f"{result.score}/100",
+                                f"{sum(i.status == 'pass' for i in result.items)} of "
+                                f"{len(result.items)} items met"), unsafe_allow_html=True)
+
+    st.markdown(
+        f"Your arms: {pill_html(f'exposed {a.risk_exposed:.1f}%', 'info')} "
+        f"{pill_html(f'comparator {a.risk_comparator:.1f}%', 'neutral')} "
+        f"{pill_html(f'reference {ref.risk_exposed:.1f}% vs {ref.risk_comparator:.1f}%', 'positive')}",
+        unsafe_allow_html=True,
+    )
+    st.caption("A negative risk difference means the drug looked protective. The reference design is "
+               "the one a good protocol would have pre-specified; the gap is what your choices did to it.")
+
+    section_title("3", "What your design broke",
+                  "Each finding names the mechanism, not just the label — that is what a reviewer will say.")
+    if not result.findings:
+        st.markdown(pill_html("No classic bias triggered", "positive"), unsafe_allow_html=True)
+        st.caption("This design matches the reference. Try a diagnosis-code index date or a non-user "
+                   "comparator to see how quickly a defensible-looking design goes wrong.")
+    for f in result.findings:
+        st.markdown(
+            f"{pill_html(f.title, f.severity)} &nbsp;"
+            f"<span style='color:#5B6576'>{f.mechanism}</span>",
+            unsafe_allow_html=True,
+        )
+        st.markdown(f.message)
+        st.caption(f"Fix: {f.fix}")
+
+    section_title("4", "What a reviewer would still ask",
+                  "A STaRT-RWE-style read of the protocol your choices imply.")
+    rows = [{"Item": i.item, "Status": i.status.capitalize(), "Note": i.note} for i in result.items]
+    st.dataframe(rows, use_container_width=True, hide_index=True)
+
+    with st.expander("Why the cohort behaves this way"):
+        st.markdown(
+            "The cohort is synthetic but not arbitrary: the patients who get treated are the sicker "
+            "ones (more visits, worse control, more prior disease), and the drug genuinely cuts the "
+            "hazard. That combination is what makes confounding by indication so convincing — the "
+            "crude comparison is biased in a direction that looks like a finding.\n\n"
+            "Two things are deliberately unmeasurable in the data: severity itself, and the fact that "
+            "disenrolment tracks illness. Visit frequency is the only proxy you are offered for the "
+            "first, which is why leaving it out leaves residual confounding."
+        )
