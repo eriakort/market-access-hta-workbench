@@ -291,18 +291,27 @@ def _check_cycle_coherence(case: AuditCase) -> Finding:
         return Finding("cycle_coherence", "Data", False,
                        "Transition probabilities are on the same time basis as the cycle length.",
                        "No action needed.")
+    states = case.treated_states
     matrix = _array(case.treated)
-    dead = _dead_indices(case.treated_states)
-    column = dead[0] if dead else int(np.argmax(matrix.sum(axis=0)))
-    annual = float(np.max(matrix[:, column]))
+    row = [s.name for s in states].index(case.treated_start)
+    dead = _dead_indices(states)
+    # Quote the death probability from the start state: the most consequential
+    # conversion, and the one a reviewer can check by hand.
+    if dead and matrix[row, dead[0]] > TOL:
+        annual = float(matrix[row, dead[0]])
+        what = f"{states[dead[0]].name.lower()} probability"
+    else:
+        off_diagonal = [matrix[row, j] for j in range(len(states)) if j != row]
+        annual = float(max(off_diagonal)) if off_diagonal else 0.0
+        what = "transition probability"
     per_cycle = 1.0 - (1.0 - annual) ** case.cycle_length
     return Finding(
         check="cycle_coherence", domain="Data", breached=True,
         evidence=(f"Annual probabilities are applied unchanged to {case.cycle_length:g}-year cycles. "
-                  f"A {annual:.1%} annual probability is {per_cycle:.2%} per cycle, not {annual:.1%}: "
+                  f"A {annual:.1%} annual {what} is {per_cycle:.2%} per cycle, not {annual:.1%}: "
                   f"over {case.cycles} cycles the model implies "
-                  f"{(1 - annual) ** case.horizon_years:.0%} survival where the annual rate implies "
-                  f"{(1 - annual) ** case.cycles:.0%}."),
+                  f"{(1 - annual) ** case.cycles:.0%} survival where the annual rate implies "
+                  f"{(1 - annual) ** case.horizon_years:.0%}."),
         fix=(f"Convert every probability: p_cycle = 1 - (1 - p_annual) ^ {case.cycle_length:g}, then "
              "renormalise each row so it still sums to 1."),
     )
@@ -619,13 +628,13 @@ _OBESITY = AuditCase(
         StateSpec("Dead", 0.0, 0.0, dead=True),
     ),
     treated=(
-        (0.860, 0.105, 0.115),   # sums to 1.080 — the planted structure defect
-        (0.030, 0.870, 0.100),
+        (0.880, 0.110, 0.090),   # sums to 1.080 — the planted structure defect
+        (0.020, 0.910, 0.070),
         (0.000, 0.000, 1.000),
     ),
     control=(
-        (0.500, 0.385, 0.115),
-        (0.012, 0.888, 0.100),
+        (0.010, 0.890, 0.100),   # comparator never receives the drug: stays off treatment
+        (0.010, 0.890, 0.100),
         (0.000, 0.000, 1.000),
     ),
     treated_start="On treatment",
@@ -690,13 +699,13 @@ _ONCOLOGY = AuditCase(
         StateSpec("Dead", 0.0, 0.0, dead=True),
     ),
     treated=(
-        (0.000, 0.880, 0.090, 0.030),
         (0.000, 0.900, 0.070, 0.030),
+        (0.000, 0.940, 0.050, 0.010),
         (0.000, 0.000, 0.970, 0.030),
         (0.000, 0.000, 0.030, 0.970),   # dead is not absorbing
     ),
     control=(
-        (0.920, 0.050, 0.030),
+        (0.860, 0.100, 0.040),
         (0.000, 0.970, 0.030),
         (0.000, 0.000, 1.000),
     ),
@@ -747,14 +756,15 @@ def case_by_key(key: str) -> AuditCase:
 def with_states(case: AuditCase, **changes: float) -> AuditCase:
     """Return a copy with one state's cost or utility replaced (``<state>__cost``)."""
     treated = list(case.treated_states)
+    control = list(case.control_states)
     for key, value in changes.items():
         if "__" not in key:
             raise ValueError(f"expected '<state>__cost' or '<state>__utility', got {key!r}")
         name, attr = key.rsplit("__", 1)
         if attr not in {"cost", "utility"}:
             raise ValueError(f"cannot set {attr!r}; only cost and utility")
-        for states in (treated, list(case.control_states)):
+        for states in (treated, control):
             for i, state in enumerate(states):
                 if state.name == name:
                     states[i] = replace(state, **{attr: float(value)})
-    return replace(case, treated_states=tuple(treated))
+    return replace(case, treated_states=tuple(treated), control_states=tuple(control))
