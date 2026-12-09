@@ -509,12 +509,15 @@ from ma.pages import dashboard as dashboard_page
 from ma.pages import gtn as gtn_page
 from ma.pages import markov as markov_page
 from ma.pages import audit as audit_page
+from ma.pages import evidence as evidence_page
+from ma.pages import rwe as rwe_page
 from ma.pages import negotiation as negotiation_page
 from ma.pages import psa as psa_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "bim", "forecast", "erp", "launch"]),
+    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "bim", "forecast", "erp",
+                 "launch"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "itc"]),
     ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard"]),
@@ -530,6 +533,8 @@ MODULE_LABELS = {
     "psa": "Uncertainty (PSA)",
     "markov": "Markov cohort model",
     "audit": "Model audit",
+    "evidence": "Evidence synthesis",
+    "rwe": "Real-world evidence",
     "bim": "Budget impact",
     "forecast": "Market sizing & forecast",
     "pricing": "Pricing rules lab",
@@ -1226,6 +1231,12 @@ elif module == "markov":
 
 elif module == "audit":
     audit_page.render()
+
+elif module == "evidence":
+    evidence_page.render()
+
+elif module == "rwe":
+    rwe_page.render()
 
 elif module == "coverage":
     coverage_page.render()
