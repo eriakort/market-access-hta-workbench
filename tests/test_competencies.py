@@ -21,8 +21,8 @@ def test_statements_load(rows):
     assert len(rows) == 21
 
 
-def test_nine_domains(rows):
-    assert len(comp.group_by_domain(rows)) == 9
+def test_six_domains(rows):
+    assert len(comp.group_by_domain(rows)) == 6
 
 
 def test_ids_are_unique(rows):
@@ -188,6 +188,6 @@ def test_invalid_rating_is_rejected():
 
 def test_malformed_row_is_rejected(tmp_path):
     path = tmp_path / "competencies.csv"
-    path.write_text("domain,statement_id,statement,weight,module_key,why_it_matters\nA,b,c,2,hta,why\n")
+    path.write_text("domain,competency,statement_id,weight,module_key,why_it_matters\nA,b,c,2,hta,why\n")
     with pytest.raises(ValueError):
         comp.load(path)
