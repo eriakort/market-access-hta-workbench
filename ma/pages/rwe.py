@@ -163,7 +163,8 @@ def render(go_to=None):
                   "Translate the AIPW marginal risks to a risk ratio and assess how strong an unmeasured "
                   "confounder would need to be associated with treatment and outcome to explain away the point estimate.")
     try:
-        evalue = calculate_e_value(dr.risk_treated, dr.risk_comparator)
+        dr_for_evalue = analyse_doubly_robust(cohort)
+        evalue = calculate_e_value(dr_for_evalue.risk_treated, dr_for_evalue.risk_comparator)
         ev1, ev2 = st.columns(2)
         ev1.markdown(tile_html("AIPW risk ratio", f"{evalue.risk_ratio:.3f}",
                                evalue.direction), unsafe_allow_html=True)
