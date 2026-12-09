@@ -92,17 +92,21 @@ def render() -> None:
         with st.container(border=True):
             _part_block(market, part, assessment.part(part.key))
 
+    def _fill(market, drafts):
+        for key, text in drafts.items():
+            st.session_state[_key(market, key)] = text
+
+    def _clear(market):
+        for part in market.parts:
+            st.session_state[_key(market, part.key)] = ""
+
     actions = st.columns([1, 1, 2])
     with actions[0]:
-        if st.button("Load the model answer", use_container_width=True):
-            for key, text in market.model_drafts().items():
-                st.session_state[_key(market, key)] = text
-            st.rerun()
+        st.button("Load the model answer", use_container_width=True, key=f"sub_load_{market.key}",
+                  on_click=_fill, args=(market, market.model_drafts()))
     with actions[1]:
-        if st.button("Clear", use_container_width=True):
-            for part in market.parts:
-                st.session_state[_key(market, part.key)] = ""
-            st.rerun()
+        st.button("Clear", use_container_width=True, key=f"sub_clear_{market.key}",
+                  on_click=_clear, args=(market,))
 
     section_title("2", "What the reviewer will say", "Ordered by how much it costs you.")
     if not assessment.findings:
