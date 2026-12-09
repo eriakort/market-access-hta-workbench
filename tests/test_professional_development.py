@@ -33,7 +33,7 @@ def test_demonstration_requires_substantive_evidence():
 def test_mastery_requires_evidence_and_all_rubric_dimensions():
     evidence = "I defended the model structure, validated the assumptions, quantified uncertainty and explained why the recommendation remains appropriate under alternative scenarios."
     assert assessment_state(Assessment(mastery_evidence=evidence, rubric=(4, 4, 4, 4, 4))) == "mastery"
-    assert assessment_state(Assessment(mastery_evidence=evidence, rubric=(4, 4, 2, 4, 4))) == "demonstrated"
+    assert assessment_state(Assessment(demonstration="I independently built and checked the model, documented the assumptions and explained the decision implications to the project team.", mastery_evidence=evidence, rubric=(4, 4, 2, 4, 4))) == "demonstrated"
     assert assessment_state(Assessment(mastery_evidence=evidence, rubric=(4, 4, 4, 4, 4), demonstration="")) == "mastery"
 
 
