@@ -233,23 +233,33 @@ def _has_synonym(toks: list[str], synonyms) -> bool:
         stem = normalise(raw).rstrip("*")
         if not stem:
             continue
+        parts = stem.split()
+        if len(parts) > 1:
+            if _phrase_hits(stem, toks) or all(p in toks for p in parts):
+                return True
+            continue
         if any(t == stem or t.startswith(stem) or (len(t) >= 4 and stem.startswith(t)) for t in toks):
             return True
     return False
 
 
 def concept_gaps(query: str, text: str, concepts: dict[str, list[str]]) -> list[str]:
-    """Concepts a record covers that the query never mentions.
+    """Wording a record uses that the strategy never mentions.
 
-    This is the coaching hint for a missed study: it names the block that has no
-    synonym in the strategy, rather than just saying "you missed S4".
+    The coaching hint for a missed study: it names the concept *and* the exact
+    synonym the record used, so the fix is obvious ("Outcome: 'body weight'")
+    rather than "you missed S2".
     """
     query_toks = words(query)
     record_toks = words(text)
     gaps = []
     for name, synonyms in concepts.items():
-        if _has_synonym(record_toks, synonyms) and not _has_synonym(query_toks, synonyms):
-            gaps.append(name)
+        missing = [
+            raw for raw in synonyms
+            if _has_synonym(record_toks, [raw]) and not _has_synonym(query_toks, [raw])
+        ]
+        if missing:
+            gaps.append(f"{name}: " + ", ".join(f"'{m}'" for m in missing))
     return gaps
 
 
