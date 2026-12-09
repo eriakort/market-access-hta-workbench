@@ -19,9 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.11 is the oldest version supported by the pinned stack (Streamlit 1.68
-        # requires >=3.11); 3.13 tests the newest interpreter.
-        python-version: ["3.11", "3.13"]
+        # 3.10 uses the fallback pins (Streamlit 1.65, numpy 2.2) and guards the
+        # Streamlit Cloud deployment; 3.11 and 3.13 use the main pins.
+        python-version: ["3.10", "3.11", "3.13"]
 
     steps:
     - uses: actions/checkout@v6
