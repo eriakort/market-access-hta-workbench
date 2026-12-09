@@ -26,12 +26,18 @@ def _evidence():
     ])
 
 
+_DEFAULT_RUBRIC = (
+    ai.RubricPoint("volume", "Names the volume consequence", "the book", True),
+    ai.RubricPoint("next", "Gives one next step", "", False),
+)
+
+
 def _request(answer=None, evidence=None, rubric=None):
     return ai.Request(
         task="Name the barrier and the action.",
         answer=answer or ("Fills fell 20% while PA volume doubled and approvals fell 20 points, "
                           "so this is a step requirement and net price did not move."),
-        rubric=("<default>" if rubric is None else rubric),
+        rubric=_DEFAULT_RUBRIC if rubric is None else rubric,
         evidence=_evidence() if evidence is None else evidence,
         audience="an access lead",
         word_limit=90,
