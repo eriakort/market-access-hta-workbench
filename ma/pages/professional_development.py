@@ -88,11 +88,22 @@ def render():
     if plan:
         st.markdown(f"**{plan['product']} · {plan['indication']}**")
         st.caption(f"Decision: {plan['decision']} · Market: {plan['market']}")
-        st.dataframe([{
+        editable = [{
             "Workstream": row["workstream"], "Decision question": row["question"],
             "Methods": row["methods"], "Deliverable": row["deliverable"],
             "Mapped competencies": ", ".join(row["competencies"]),
-        } for row in plan["workstreams"]], hide_index=True, use_container_width=True)
+            "Owner": row.get("owner", ""), "Milestone": row.get("milestone", ""),
+            "Priority": row.get("priority", "High"), "Status": row.get("status", "Not started"),
+        } for row in plan["workstreams"]]
+        edited = st.data_editor(
+            editable, hide_index=True, use_container_width=True,
+            disabled=["Workstream", "Decision question", "Methods", "Deliverable", "Mapped competencies"],
+            column_config={
+                "Priority": st.column_config.SelectboxColumn(options=["Critical", "High", "Medium", "Low"]),
+                "Status": st.column_config.SelectboxColumn(options=["Not started", "In progress", "At risk", "Complete"]),
+            }, key="pd_plan_editor",
+        )
+        plan["delivery_register"] = edited.to_dict(orient="records")
         st.download_button("Download integrated evidence plan (JSON)", json.dumps(plan, indent=2), file_name="integrated-evidence-plan.json", mime="application/json", key="pd_plan_download")
 
     section_title("3", "Policy-data quality review", "The existing threshold file includes official pathways, non-binding benchmarks and proxy values. They must not be presented as equivalent.")
@@ -115,4 +126,24 @@ def render():
         "competencies": progress,
         "integrated_evidence_plan": plan,
     }
+    uploaded = st.file_uploader("Restore a previously exported portfolio", type=["json"], key="pd_restore")
+    if uploaded is not None and st.button("Import portfolio into this session", key="pd_import"):
+        try:
+            restored = json.loads(uploaded.getvalue().decode("utf-8"))
+            known_ids = {item.id for item in framework}
+            incoming = restored.get("competencies", {})
+            if not isinstance(incoming, dict):
+                raise ValueError("Portfolio competencies must be a JSON object.")
+            st.session_state["professional_assessments"] = {
+                key: value for key, value in incoming.items()
+                if key in known_ids and isinstance(value, dict)
+            }
+            restored_plan = restored.get("integrated_evidence_plan")
+            if isinstance(restored_plan, dict):
+                st.session_state["pd_current_plan"] = restored_plan
+            st.success("Portfolio restored. Review the imported evidence before relying on it.")
+            st.rerun()
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            st.error(f"Could not import portfolio: {exc}")
+
     st.download_button("Export professional development portfolio", json.dumps(portfolio, indent=2, default=str), file_name="heor-market-access-professional-portfolio.json", mime="application/json", key="pd_portfolio")
