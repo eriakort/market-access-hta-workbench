@@ -44,6 +44,12 @@ def render():
     cols[3].markdown(tile_html("Mastery", str(counts["mastery"]), "evidence plus rubric defence"), unsafe_allow_html=True)
     st.progress(summary["progress_score"], text=f"Evidence progress: {summary['progress_score']}% — a learning indicator, not a certification score")
     st.info("A competency is only 'demonstrated' when you record a concrete work product or practical example. 'Mastery' additionally requires a substantial defence narrative and a passing rubric across all five criteria.")
+    st.dataframe([{
+        "Domain": domain_name, "Exposed": values["exposed"],
+        "Demonstrated": values["demonstrated"], "Mastery": values["mastery"],
+        "Not started": values["not_started"],
+    } for domain_name, values in summary["by_domain"].items()],
+        hide_index=True, use_container_width=True)
 
     section_title("1", "Competency evidence register", "Select a domain, then record the strongest evidence you can actually produce.")
     domain = st.selectbox("Domain", FRAMEWORK_DOMAINS, key="pd_domain")
@@ -59,9 +65,9 @@ def render():
             mastery_evidence = st.text_area("Mastery defence (minimum 80 characters)", value=current.mastery_evidence, key=f"pd_master_{item.id}", height=110)
             rubric_cols = st.columns(4)
             rubric = []
-            for idx, (label, _) in enumerate(MASTERY_RUBRIC[:4]):
-                rubric.append(rubric_cols[idx].selectbox(label, [0, 1, 2, 3, 4], index=(current.rubric[idx] if current.rubric[idx] in range(5) else 0), key=f"pd_rub_{item.id}_{idx}", help="0 = not assessed; 1 = weak; 2 = developing; 3 = competent; 4 = expert"))
-            final_rubric = rubric + [st.selectbox(MASTERY_RUBRIC[4][0], [0, 1, 2, 3, 4], index=(current.rubric[4] if len(current.rubric) > 4 and current.rubric[4] in range(5) else 0), key=f"pd_rub_{item.id}_4")]
+            for idx, (label, description) in enumerate(MASTERY_RUBRIC[:4]):
+                rubric.append(rubric_cols[idx].selectbox(label, [0, 1, 2, 3, 4], index=(current.rubric[idx] if current.rubric[idx] in range(5) else 0), key=f"pd_rub_{item.id}_{idx}", help=f"{description} 0 = not assessed; 1 = weak; 2 = developing; 3 = competent; 4 = expert"))
+            final_rubric = rubric + [st.selectbox(MASTERY_RUBRIC[4][0], [0, 1, 2, 3, 4], index=(current.rubric[4] if len(current.rubric) > 4 and current.rubric[4] in range(5) else 0), key=f"pd_rub_{item.id}_4", help=MASTERY_RUBRIC[4][1] + " 0 = not assessed; 1 = weak; 2 = developing; 3 = competent; 4 = expert")]
             st.caption(f"Current evidence status: **{assessment_state(Assessment(exposure, demonstration, mastery_evidence, tuple(final_rubric)))}**")
             if st.button("Save evidence", key=f"pd_save_{item.id}", type="primary"):
                 progress[item.id] = {
