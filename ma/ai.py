@@ -127,8 +127,19 @@ def settings(env: dict | None = None) -> Settings:
     and ``AI_MODEL`` so a self-hosted or gateway deployment can be used.
     """
     src = _env(env)
-    raw = (src.get("AI_PROVIDER") or DEFAULT_PROVIDER).strip().lower()
-    provider = PROVIDERS.get(raw, PROVIDERS[DEFAULT_PROVIDER])
+    raw = (src.get("AI_PROVIDER") or "").strip().lower()
+    if raw:
+        provider = PROVIDERS.get(raw, PROVIDERS[DEFAULT_PROVIDER])
+    else:
+        # No provider named: use the default, unless only another provider's key is set.
+        provider = PROVIDERS[DEFAULT_PROVIDER]
+        if not any((src.get(n) or "").strip() for n in provider.key_env):
+            for candidate in PROVIDERS.values():
+                if candidate.key == DEFAULT_PROVIDER:
+                    continue
+                if any((src.get(n) or "").strip() for n in candidate.key_env):
+                    provider = candidate
+                    break
 
     model = (src.get("AI_MODEL") or provider.model).strip()
     base_url = (src.get("AI_BASE_URL") or provider.base_url).strip().rstrip("/")
@@ -299,7 +310,7 @@ def build_messages(request: Request) -> list[dict]:
         f"Critique this answer. Cite evidence rows as [E1]. Stay under {request.word_limit} words."
     )
     return [
-        {"role": "system", "content": SYSTEM_PROMPT.format(limit=request.word_limit)},
+        {"role": "system", "content": SYSTEM_PROMPT.replace("{limit}", str(request.word_limit))},
         {"role": "user", "content": user},
     ]
 
