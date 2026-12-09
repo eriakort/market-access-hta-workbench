@@ -1,8 +1,7 @@
-"""Propensity-score weighting lab for the deterministic RWE cohort.
+"""Propensity-score and doubly robust estimators for the synthetic RWE lab.
 
-This is an educational implementation of stabilized inverse-probability
-of treatment weighting (IPTW), not a production causal-inference package.
-It uses measured baseline covariates only; unmeasured frailty remains.
+Educational implementations only. They do not replace a prespecified protocol,
+validated statistical software, expert review, or sensitivity analysis.
 """
 from __future__ import annotations
 
@@ -36,6 +35,22 @@ class WeightingResult:
     warnings: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class DoublyRobustResult:
+    n: int
+    n_treated: int
+    n_comparator: int
+    risk_treated: float
+    risk_comparator: float
+    risk_difference: float
+    standard_error: float
+    ci_lower: float
+    ci_upper: float
+    propensity_min: float
+    propensity_max: float
+    warnings: tuple[str, ...]
+
+
 def _eligible(cohort: list[Patient]) -> list[tuple[Patient, int, int]]:
     """New users with an active-comparator start and complete 365-day observation."""
     rows = []
@@ -59,34 +74,41 @@ def _eligible(cohort: list[Patient]) -> list[tuple[Patient, int, int]]:
     return rows
 
 
-def _design_matrix(rows: list[tuple[Patient, int, int]]) -> np.ndarray:
-    raw = np.asarray([
+def _raw_covariates(rows: list[tuple[Patient, int, int]]) -> np.ndarray:
+    return np.asarray([
         [p.age, float(p.female), p.hba1c, float(p.prior_cvd), p.visits]
         for p, _, _ in rows
     ], dtype=float)
+
+
+def _design_matrix(rows: list[tuple[Patient, int, int]]) -> np.ndarray:
+    raw = _raw_covariates(rows)
     mean = raw.mean(axis=0)
     sd = raw.std(axis=0)
     sd[sd < 1e-8] = 1.0
     return np.column_stack((np.ones(len(raw)), (raw - mean) / sd))
 
 
-def _fit_logistic(x: np.ndarray, treatment: np.ndarray) -> np.ndarray:
-    """Fit a ridge-stabilised logistic model with Newton-Raphson/IRLS."""
+def _fit_logistic_coefficients(x: np.ndarray, outcome: np.ndarray) -> np.ndarray:
+    """Fit ridge-stabilised logistic regression with Newton-Raphson/IRLS."""
     beta = np.zeros(x.shape[1], dtype=float)
     penalty = np.eye(x.shape[1]) * 1e-5
     penalty[0, 0] = 0.0
     for _ in range(100):
-        eta = np.clip(x @ beta, -30.0, 30.0)
-        p = 1.0 / (1.0 + np.exp(-eta))
+        p = 1.0 / (1.0 + np.exp(-np.clip(x @ beta, -30.0, 30.0)))
         variance = np.clip(p * (1.0 - p), 1e-8, None)
-        gradient = x.T @ (treatment - p) - penalty @ beta
+        gradient = x.T @ (outcome - p) - penalty @ beta
         hessian = (x.T * variance) @ x + penalty
         step = np.linalg.solve(hessian, gradient)
         beta += step
         if float(np.max(np.abs(step))) < 1e-8:
             break
-    eta = np.clip(x @ beta, -30.0, 30.0)
-    return 1.0 / (1.0 + np.exp(-eta))
+    return beta
+
+
+def _fit_logistic(x: np.ndarray, outcome: np.ndarray) -> np.ndarray:
+    beta = _fit_logistic_coefficients(x, outcome)
+    return 1.0 / (1.0 + np.exp(-np.clip(x @ beta, -30.0, 30.0)))
 
 
 def _smd(values: np.ndarray, treatment: np.ndarray, weights: np.ndarray | None = None) -> float:
@@ -106,12 +128,7 @@ def _ess(weights: np.ndarray) -> float:
 
 
 def analyse_iptw(cohort: list[Patient] | None = None, trim_quantile: float = 0.99) -> WeightingResult:
-    """Estimate a measured-confounder-adjusted 1-year risk difference.
-
-    Stabilized weights are truncated at the requested upper quantile. Patients
-    without a full year of observable follow-up are excluded rather than treated
-    as event-free. This complete-case restriction is itself a limitation.
-    """
+    """Estimate a measured-confounder-adjusted 1-year risk difference using IPTW."""
     if not 0.5 <= trim_quantile <= 1.0:
         raise ValueError("trim_quantile must be between 0.5 and 1.0")
     rows = _eligible(cohort if cohort is not None else make_cohort())
@@ -119,10 +136,7 @@ def analyse_iptw(cohort: list[Patient] | None = None, trim_quantile: float = 0.9
         raise ValueError("At least 20 eligible new users are required.")
     treatment = np.asarray([t for _, t, _ in rows], dtype=int)
     outcomes = np.asarray([y for _, _, y in rows], dtype=float)
-    raw = np.asarray([
-        [p.age, float(p.female), p.hba1c, float(p.prior_cvd), p.visits]
-        for p, _, _ in rows
-    ], dtype=float)
+    raw = _raw_covariates(rows)
     x = _design_matrix(rows)
     propensity = np.clip(_fit_logistic(x, treatment), 0.01, 0.99)
     prevalence = float(treatment.mean())
@@ -157,5 +171,58 @@ def analyse_iptw(cohort: list[Patient] | None = None, trim_quantile: float = 0.9
         max_abs_smd_before=max(abs(v) for v in before.values()),
         max_abs_smd_after=max(abs(v) for v in after.values()),
         balance_before=before, balance_after=after, weight_cap=cap,
+        warnings=tuple(warnings),
+    )
+
+
+def analyse_doubly_robust(cohort: list[Patient] | None = None) -> DoublyRobustResult:
+    """Estimate the marginal 1-year risk difference with augmented IPTW (AIPW).
+
+    The estimator combines a propensity model and separate treated/control
+    outcome-regression models. Under the usual identification assumptions it is
+    consistent if either nuisance model is correctly specified. This does not
+    protect against unmeasured confounding, selection, or poor positivity.
+    The influence-curve standard error is conditional on the fitted nuisance
+    models and is an educational approximation, not a substitute for a full
+    bootstrap or robust analysis plan.
+    """
+    rows = _eligible(cohort if cohort is not None else make_cohort())
+    if len(rows) < 20:
+        raise ValueError("At least 20 eligible new users are required.")
+    treatment = np.asarray([t for _, t, _ in rows], dtype=int)
+    outcomes = np.asarray([y for _, _, y in rows], dtype=float)
+    treated = treatment == 1
+    control = ~treated
+    if treated.sum() < 5 or control.sum() < 5:
+        raise ValueError("At least five patients are required in each treatment arm.")
+
+    x = _design_matrix(rows)
+    propensity = np.clip(_fit_logistic(x, treatment), 0.01, 0.99)
+    beta1 = _fit_logistic_coefficients(x[treated], outcomes[treated])
+    beta0 = _fit_logistic_coefficients(x[control], outcomes[control])
+    mu1 = 1.0 / (1.0 + np.exp(-np.clip(x @ beta1, -30.0, 30.0)))
+    mu0 = 1.0 / (1.0 + np.exp(-np.clip(x @ beta0, -30.0, 30.0)))
+
+    score1 = mu1 + treated * (outcomes - mu1) / propensity
+    score0 = mu0 + control * (outcomes - mu0) / (1.0 - propensity)
+    risk1 = float(score1.mean())
+    risk0 = float(score0.mean())
+    influence = (score1 - score0) - (risk1 - risk0)
+    se = float(np.std(influence, ddof=1) / np.sqrt(len(rows)))
+    warnings = [
+        "Double robustness requires at least one nuisance model to be correctly specified and all causal identification assumptions to hold.",
+        "Neither AIPW nor IPTW controls unmeasured confounding; frailty is deliberately unobserved.",
+        "The interval uses an influence-curve approximation; a prespecified bootstrap and sensitivity analyses are advisable.",
+        "Complete-follow-up restriction may select patients; assess censoring and missingness in real data.",
+    ]
+    if propensity.min() < 0.05 or propensity.max() > 0.95:
+        warnings.append("Limited propensity-score overlap: inspect positivity and consider a different estimand.")
+    return DoublyRobustResult(
+        n=len(rows), n_treated=int(treated.sum()), n_comparator=int(control.sum()),
+        risk_treated=100.0 * risk1, risk_comparator=100.0 * risk0,
+        risk_difference=100.0 * (risk1 - risk0), standard_error=100.0 * se,
+        ci_lower=100.0 * (risk1 - risk0 - 1.96 * se),
+        ci_upper=100.0 * (risk1 - risk0 + 1.96 * se),
+        propensity_min=float(propensity.min()), propensity_max=float(propensity.max()),
         warnings=tuple(warnings),
     )
