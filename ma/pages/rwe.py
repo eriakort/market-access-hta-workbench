@@ -1,4 +1,5 @@
 """Real-world evidence lab: emulate a target trial, then see what the design broke."""
+import json
 import streamlit as st
 
 from ma.rwe_weighting import analyse_doubly_robust, analyse_iptw
@@ -9,6 +10,11 @@ from ma.rwe_bootstrap import bootstrap_aipw, bootstrap_ipcw
 from ma.rwe_heterogeneity import analyse_subgroup_heterogeneity
 from ma.rwe_interactions import analyse_aipw_interactions
 from ma.rwe_survival import analyse_survival
+from ma.rwe_protocol import (
+    ASSIGNMENT_OPTIONS, TIME_ZERO_OPTIONS, CONTRAST_OPTIONS, ANALYSIS_OPTIONS,
+    CONFOUNDING_OPTIONS, ADHERENCE_OPTIONS, COMPETING_OPTIONS, MISSING_OPTIONS,
+    TrialProtocol, assess_protocol, protocol_to_dict,
+)
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -405,6 +411,84 @@ def render(go_to=None):
             st.warning(warning)
     except ValueError as exc:
         st.error(f"Time-to-event analysis could not be estimated: {exc}")
+
+
+    section_title("14", "Build a target-trial protocol and estimand",
+                  "Turn the design into a reviewable protocol specification. The checks flag omissions and internal inconsistencies; they do not certify causal validity.")
+    with st.form("rwe_target_trial_protocol"):
+        protocol_title = st.text_input("Protocol title", value="Comparative effectiveness of treatment A versus active comparator")
+        p1, p2 = st.columns(2)
+        target_population = p1.text_area("Target population", value="Adults with the condition of interest who are eligible for either strategy", height=75)
+        estimand_population = p2.text_area("Estimand population", value="All eligible new users at baseline", height=75)
+        p1, p2 = st.columns(2)
+        inclusion = p1.text_area("Inclusion criteria", value="Document diagnosis, disease stage, and baseline eligibility window", height=75)
+        exclusion = p2.text_area("Exclusion criteria", value="Exclude prior outcome events when estimating first occurrence", height=75)
+        p1, p2 = st.columns(2)
+        treatment = p1.text_area("Treatment strategy", value="Initiate treatment A at baseline and follow the assigned strategy", height=75)
+        comparator_strategy = p2.text_area("Comparator strategy", value="Initiate the active comparator at the same baseline", height=75)
+        p1, p2, p3 = st.columns(3)
+        assignment = p1.selectbox("Assignment mechanism", ASSIGNMENT_OPTIONS)
+        time_zero = p2.selectbox("Time-zero alignment", TIME_ZERO_OPTIONS)
+        followup_days = p3.number_input("Follow-up (days)", min_value=1, max_value=3650, value=365, step=30)
+        outcome = st.text_input("Primary outcome", value="First occurrence of the prespecified clinical outcome")
+        p1, p2 = st.columns(2)
+        censoring = p1.selectbox("Censoring strategy", (
+            "Administrative end or loss of observable coverage",
+            "Administrative end only",
+            "Other prespecified censoring strategy",
+        ))
+        contrast = p2.selectbox("Causal contrast", CONTRAST_OPTIONS)
+        p1, p2 = st.columns(2)
+        analysis_method = p1.selectbox("Primary analysis", ANALYSIS_OPTIONS)
+        confounding = p2.selectbox("Confounding-control strategy", CONFOUNDING_OPTIONS)
+        p1, p2 = st.columns(2)
+        adherence = p1.selectbox("Adherence / deviation handling", ADHERENCE_OPTIONS)
+        competing = p2.selectbox("Competing-event strategy", COMPETING_OPTIONS)
+        missing = st.selectbox("Missing-data strategy", MISSING_OPTIONS)
+        submitted = st.form_submit_button("Assess protocol and generate estimand", type="primary")
+    if submitted:
+        protocol = TrialProtocol(
+            title=protocol_title, target_population=target_population,
+            inclusion_criteria=inclusion, exclusion_criteria=exclusion,
+            treatment_strategy=treatment, comparator_strategy=comparator_strategy,
+            assignment_mechanism=assignment, time_zero=time_zero, outcome=outcome,
+            follow_up_days=int(followup_days), censoring_strategy=censoring,
+            causal_contrast=contrast, analysis_method=analysis_method,
+            confounding_strategy=confounding, adherence_strategy=adherence,
+            competing_event_strategy=competing, missing_data_strategy=missing,
+            estimand_population=estimand_population,
+        )
+        st.session_state["rwe_protocol_assessment"] = protocol_to_dict(protocol)
+    protocol_export = st.session_state.get("rwe_protocol_assessment")
+    if protocol_export:
+        assessment = protocol_export["assessment"]
+        q1, q2 = st.columns(2)
+        q1.markdown(tile_html("Protocol completeness score", f"{assessment['score']}/100",
+                              "automated consistency screen"), unsafe_allow_html=True)
+        q2.markdown(tile_html("Review status",
+                              "Ready for expert review" if assessment["ready_for_review"] else "Critical gaps remain",
+                              "not regulatory or causal validation",
+                              tone="positive" if assessment["ready_for_review"] else "negative"),
+                    unsafe_allow_html=True)
+        st.markdown("**Generated estimand**")
+        st.info(protocol_export["estimand_statement"])
+        findings = assessment["findings"]
+        if findings:
+            st.dataframe([{
+                "Severity": item["severity"].capitalize(),
+                "Domain": item["domain"],
+                "Finding": item["finding"],
+                "Recommended action": item["recommendation"],
+            } for item in findings], use_container_width=True, hide_index=True)
+        else:
+            st.success("No issues were flagged by the automated checks.")
+        st.download_button(
+            "Download protocol and assessment (JSON)",
+            data=json.dumps(protocol_export, indent=2),
+            file_name="target_trial_protocol.json",
+            mime="application/json",
+        )
+        st.caption("A high score only means the selected fields passed these limited checks. Confirm clinical relevance, causal assumptions, estimand attributes, diagnostics, and analysis details with expert review.")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
