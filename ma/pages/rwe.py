@@ -16,6 +16,7 @@ from ma.rwe_competing import analyse_competing_risks, bootstrap_competing_risks
 from ma.rwe_fine_gray import (
     analyse_fine_gray, analyse_fine_gray_time_varying_treatment, bootstrap_fine_gray, bootstrap_standardized_fine_gray_risks,
 )
+from ma.rwe_fine_gray_bootstrap import bootstrap_fine_gray_time_varying_treatment
 from ma.rwe_estimand_comparison import compare_competing_risk_estimands
 from ma.rwe_protocol import (
     ASSIGNMENT_OPTIONS, TIME_ZERO_OPTIONS, CONTRAST_OPTIONS, ANALYSIS_OPTIONS,
@@ -52,6 +53,11 @@ def _fine_gray_bootstrap(cohort):
 @st.cache_data(show_spinner=False)
 def _fine_gray_standardized_bootstrap(cohort):
     return bootstrap_standardized_fine_gray_risks(cohort, n_bootstrap=100)
+
+
+@st.cache_data(show_spinner=False)
+def _fine_gray_time_varying_bootstrap(cohort):
+    return bootstrap_fine_gray_time_varying_treatment(cohort, n_bootstrap=100)
 
 
 @st.cache_data(show_spinner=False)
@@ -830,6 +836,36 @@ def render(go_to=None):
             )
             for warning in time_varying_fg.warnings:
                 st.caption(warning)
+            st.caption(
+                "Model-based Wald intervals are shown above. A patient-level bootstrap is available "
+                "on demand to refit both Fine–Gray models and the censoring weights in each replicate."
+            )
+            if st.button(
+                "Calculate time-varying Fine–Gray bootstrap intervals (100 replicates)",
+                key="rwe_fine_gray_time_varying_bootstrap",
+            ):
+                try:
+                    with st.spinner(
+                        "Refitting time-varying Fine–Gray models across 100 patient bootstrap samples…"
+                    ):
+                        time_varying_boot = _fine_gray_time_varying_bootstrap(cohort)
+                    st.dataframe([{
+                        "Follow-up day": item.day,
+                        "Time-specific treatment sHR": item.estimate,
+                        "95% bootstrap CI lower": item.ci_lower,
+                        "95% bootstrap CI upper": item.ci_upper,
+                        "Bootstrap SE (log-sHR)": item.standard_error_log_sahr,
+                    } for item in time_varying_boot.estimates],
+                        use_container_width=True, hide_index=True)
+                    st.caption(
+                        f"{time_varying_boot.successful_replicates}/"
+                        f"{time_varying_boot.requested_replicates} replicates successful; "
+                        f"{time_varying_boot.failed_replicates} failed. Percentile intervals are "
+                        "calculated on the log-sHR scale and quantify patient-sampling variability "
+                        "under the fitted model."
+                    )
+                except ValueError as exc:
+                    st.warning(f"Time-varying Fine–Gray bootstrap could not be estimated: {exc}")
         except ValueError as exc:
             st.warning(f"Time-varying Fine–Gray sensitivity could not be estimated: {exc}")
 
