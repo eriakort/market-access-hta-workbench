@@ -1,4 +1,5 @@
 """Cost-effectiveness model page: build, DSA, PSA, localise, defend."""
+import json
 import math
 
 import numpy as np
@@ -6,7 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from ma import cem
+from ma import cem, scenarios
 from ma.ui import page_header, pill_html, section_title, tile_html
 
 TEAL, GREY, RED = "#0F766E", "#94A3B8", "#B91C1C"
@@ -282,12 +283,87 @@ def _objections_tab(params, threshold):
     st.caption("Model answers are practice guidance written for this app, not quotes from any agency.")
 
 
+
+def _scenarios_tab(params, threshold):
+    """Save immutable model snapshots and compare their deterministic results."""
+    st.markdown("Save named snapshots of the current assumptions, then compare them side by side. "
+                "Each snapshot retains its own willingness-to-pay threshold.")
+    findings = scenarios.validate_parameters(params)
+    if findings:
+        st.error("Current inputs need attention before they can be saved:")
+        for finding in findings:
+            st.write(f"- {finding}")
+    name = st.text_input("Scenario name", placeholder="e.g. Base case — local comparator", key="cem_scenario_name")
+    if st.button("Save current assumptions", type="primary", key="cem_scenario_save"):
+        if findings:
+            st.error("Resolve the validation findings before saving this scenario.")
+        elif not name.strip():
+            st.warning("Enter a scenario name.")
+        else:
+            saved = st.session_state.setdefault("cem_saved_scenarios", [])
+            if any(item["name"].casefold() == name.strip().casefold() for item in saved):
+                st.warning("A scenario with that name already exists. Use a distinct name.")
+            else:
+                saved.append({"name": name.strip(), "params": dict(params), "threshold": float(threshold)})
+                st.session_state["cem_saved_scenarios"] = saved
+                st.success(f"Saved “{name.strip()}” with its current inputs and threshold.")
+    saved = st.session_state.setdefault("cem_saved_scenarios", [])
+    if not saved:
+        st.info("No scenarios saved yet. Name the current model and save it to start a comparison.")
+        return
+    st.caption(f"{len(saved)} saved scenario(s). Snapshots remain unchanged when you edit the live model inputs.")
+    if len(saved) > 1:
+        selected = st.selectbox("Remove a saved scenario", [item["name"] for item in saved],
+                                key="cem_scenario_remove_select")
+        if st.button("Remove selected scenario", key="cem_scenario_remove"):
+            st.session_state["cem_saved_scenarios"] = [
+                item for item in saved if item["name"] != selected
+            ]
+            st.rerun()
+    try:
+        results = scenarios.compare_scenarios(saved)
+    except (KeyError, TypeError, ValueError) as exc:
+        st.error(f"Could not compare saved scenarios: {exc}")
+        return
+    rows = []
+    for result in results:
+        rows.append({
+            "Scenario": result["name"],
+            "Threshold (£/QALY)": result["threshold"],
+            "Incremental cost (£)": round(result["inc_cost"], 2),
+            "Incremental QALYs": round(result["inc_qaly"], 5),
+            "ICER": result["icer"],
+            "NMB (£)": round(result["nmb"], 2),
+            "Quadrant": result["quadrant"],
+            "Cost-effective": "Yes" if result["cost_effective"] else "No",
+            "Reconciles": "Yes" if all((result["inc_cost_reconciles"],
+                                         result["inc_qaly_reconciles"],
+                                         result["nmb_reconciles"])) else "No",
+        })
+    st.dataframe(rows, hide_index=True, use_container_width=True)
+    if not all(row["Reconciles"] == "Yes" for row in rows):
+        st.error("At least one scenario failed an internal accounting reconciliation.")
+    else:
+        st.success("All scenarios reconcile: incremental totals equal arm differences and NMB matches the threshold equation.")
+    st.download_button(
+        "Export scenario comparison (JSON)",
+        data=json.dumps({"method_note": "Illustrative deterministic model; scenario-specific thresholds and assumptions retained.",
+                         "scenarios": saved, "results": results}, indent=2, default=str),
+        file_name="cem_scenario_comparison.json",
+        mime="application/json",
+        key="cem_scenario_export",
+    )
+    st.caption("Comparison is deterministic. It does not imply that different markets share the same perspective, "
+               "currency, discounting, threshold, treatment pathway or evidence base. Localise and document those "
+               "assumptions before comparing market results.")
+
+
 def render():
     page_header("Analyse · Cost-effectiveness model", "Build, stress-test and defend a CEM",
                 "A three-state Markov model you can edit, with one-way and probabilistic sensitivity analysis, "
                 "country localisation and the objections payers raise.", chip="Illustrative inputs")
     params, threshold = _inputs()
-    tabs = st.tabs(["Results", "One-way sensitivity", "Probabilistic", "Localise", "Payer objections"])
+    tabs = st.tabs(["Results", "One-way sensitivity", "Probabilistic", "Localise", "Payer objections", "Scenario manager"])
     with tabs[0]:
         _build_tab(params, threshold)
     with tabs[1]:
@@ -298,3 +374,5 @@ def render():
         _localise_tab(params, threshold)
     with tabs[4]:
         _objections_tab(params, threshold)
+    with tabs[5]:
+        _scenarios_tab(params, threshold)
