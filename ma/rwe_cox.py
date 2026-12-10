@@ -62,7 +62,7 @@ def _rows(cohort: list[Patient]) -> list[tuple[float, int, np.ndarray]]:
             continue
         censor_day = min(float(ADMIN_END), float(p.end_day), index + YEAR)
         if p.gap:
-            gap_start, _ = p.gap
+            gap_start, gap_end = p.gap
             if gap_start <= index < gap_end:
                 continue
             if gap_start > index:
