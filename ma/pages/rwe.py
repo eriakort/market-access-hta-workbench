@@ -616,6 +616,26 @@ def render(go_to=None):
             "hazard. They do not constitute a formal global goodness-of-fit test or "
             "validate proportional hazards, functional form, or causal assumptions."
         )
+        st.markdown("**One-year absolute-risk calibration**")
+        calibration_frame = pd.DataFrame([{
+            "Predicted net risk (%)": 100 * item.predicted_net_risk,
+            "Observed KM net risk (%)": 100 * item.observed_km_net_risk,
+            "Risk group": f"Group {item.group}",
+            "Patients": item.n,
+        } for item in cox.calibration])
+        st.dataframe(calibration_frame, use_container_width=True, hide_index=True)
+        st.line_chart(
+            calibration_frame.set_index("Risk group")[[
+                "Predicted net risk (%)", "Observed KM net risk (%)"
+            ]]
+        )
+        st.caption(
+            "Patients are ranked by predicted one-year net risk and split into up to five "
+            "groups. Observed risk is 1−Kaplan–Meier within each group. Competing deaths are "
+            "treated as censored to match the cause-specific Cox model; therefore this is "
+            "net-risk calibration, not calibration of the real-world cumulative incidence. "
+            "Grouped calibration is descriptive and is not external validation."
+        )
         st.markdown("**Continuous-covariate functional-form sensitivity**")
         st.caption(
             "Each continuous term (age, HbA1c, visits) is compared with a model that adds one "

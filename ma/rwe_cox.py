@@ -65,6 +65,14 @@ class CoxResidualDiagnostic:
 
 
 @dataclass(frozen=True)
+class CoxCalibrationGroup:
+    group: int
+    n: int
+    predicted_net_risk: float
+    observed_km_net_risk: float
+
+
+@dataclass(frozen=True)
 class CoxResult:
     n: int
     events: int
@@ -73,6 +81,7 @@ class CoxResult:
     functional_form_diagnostics: tuple[CoxFunctionalFormDiagnostic, ...]
     influence_diagnostics: tuple[CoxInfluenceDiagnostic, ...]
     residual_diagnostics: CoxResidualDiagnostic
+    calibration: tuple[CoxCalibrationGroup, ...]
     converged: bool
     iterations: int
     warnings: tuple[str, ...]
@@ -411,6 +420,41 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
             name, corr, float(p), bool(p < 0.05),
             tuple((float(t), float(value)) for t, value in zip(log_time_array, values)),
         ))
+    # Fixed-horizon calibration: model-predicted net risk versus groupwise KM net risk.
+    # Competing deaths are censored in both quantities to match the cause-specific Cox estimand.
+    horizon = float(YEAR)
+    baseline_hazard_horizon = 0.0
+    for event_time in np.unique(times[events == 1]):
+        if event_time > horizon:
+            break
+        event_mask = (times == event_time) & (events == 1)
+        risk_mask = times >= event_time
+        baseline_hazard_horizon += float(event_mask.sum()) / float(risk[risk_mask].sum())
+    predicted_risk = 1.0 - np.exp(
+        -baseline_hazard_horizon * np.exp(np.clip(eta, -40.0, 40.0))
+    )
+    ordered = np.argsort(predicted_risk, kind="stable")
+    group_count = min(5, len(rows) // 20)
+    calibration = []
+    for group_index, indices in enumerate(np.array_split(ordered, group_count), start=1):
+        group_times = times[indices]
+        group_events = events[indices]
+        group_survival = 1.0
+        group_event_times = np.unique(
+            group_times[(group_events == 1) & (group_times <= horizon)]
+        )
+        for event_time in group_event_times:
+            at_risk = int(np.sum(group_times >= event_time))
+            event_total = int(np.sum((group_times == event_time) & (group_events == 1)))
+            if at_risk:
+                group_survival *= 1.0 - event_total / at_risk
+        calibration.append(CoxCalibrationGroup(
+            group=group_index,
+            n=len(indices),
+            predicted_net_risk=float(np.mean(predicted_risk[indices])),
+            observed_km_net_risk=float(1.0 - group_survival),
+        ))
+
     warnings = [
         "Hazard ratios are conditional associations from an observational cohort; residual and unmeasured confounding remain possible.",
         "Model-based Wald intervals rely on the Cox model, independent censoring conditional on included covariates, and adequate functional form.",
@@ -419,6 +463,7 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         "The patient-level sandwich variance uses Efron-consistent score residuals and an uncorrected large-sample normal approximation; it does not add cluster-robust inference for repeated records or resolve small-sample limitations.",
         "No time-varying covariates, treatment switching, competing-risk estimand, or external validation is implemented.",
         "Martingale residuals use a Breslow baseline-hazard estimate; deviance residuals and |2| screens are exploratory fit diagnostics, not formal goodness-of-fit tests.",
+        "Fixed-horizon calibration compares predicted net risk with groupwise Kaplan-Meier net risk; competing deaths are censored, so this is not a real-world cumulative-incidence calibration assessment.",
         "The cohort is synthetic and illustrative, not clinical evidence.",
     ]
     if any(d.possible_violation for d in diagnostics):
@@ -429,7 +474,7 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         warnings.append("At least one continuous-covariate quadratic sensitivity test is flagged (p<0.05); inspect functional form and consider prespecified splines or clinically justified transformations.")
     return CoxResult(len(rows), event_count, tuple(coefficients), tuple(diagnostics),
                      functional_form_diagnostics, influence_diagnostics,
-                     residual_diagnostics, converged, iterations, tuple(warnings))
+                     residual_diagnostics, tuple(calibration), converged, iterations, tuple(warnings))
 
 
 def bootstrap_cox(

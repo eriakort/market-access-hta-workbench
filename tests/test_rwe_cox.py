@@ -155,3 +155,16 @@ def test_cox_martingale_and_deviance_residual_diagnostics_are_finite_and_patient
     )
     assert any("Breslow baseline" in warning for warning in result.warnings)
 
+
+
+def test_cox_fixed_horizon_calibration_is_grouped_and_bounded():
+    result = analyse_cox(make_cohort())
+    groups = result.calibration
+    assert 1 <= len(groups) <= 5
+    assert sum(group.n for group in groups) == result.n
+    assert [group.group for group in groups] == list(range(1, len(groups) + 1))
+    assert all(group.n >= 20 for group in groups)
+    assert all(0 <= group.predicted_net_risk <= 1 for group in groups)
+    assert all(0 <= group.observed_km_net_risk <= 1 for group in groups)
+    assert any("net risk" in warning and "competing deaths" in warning
+               for warning in result.warnings)
