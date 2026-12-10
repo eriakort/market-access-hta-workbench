@@ -68,7 +68,7 @@ def assess_record(record, today: date | None = None) -> dict:
             date_error = True
 
     if (not url or not title or not raw_date or date_error or tier in {"missing", "unclassified"}
-            or verified not in VALID_VERIFICATION):
+            or (verified and verified not in VALID_VERIFICATION)):
         status = "Missing or invalid provenance"
     elif age_days is not None and age_days > STALE_AFTER_DAYS:
         status = "Stale — recheck"
@@ -86,7 +86,7 @@ def assess_record(record, today: date | None = None) -> dict:
         "age_days": age_days,
         "status": status,
         "metadata_complete": bool(url and title and raw_date and not date_error
-                                  and verified in VALID_VERIFICATION),
+                                  and (not verified or verified in VALID_VERIFICATION)),
         "claim_verified": False,
     }
 
