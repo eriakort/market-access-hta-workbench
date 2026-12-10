@@ -134,3 +134,24 @@ def test_cox_influence_diagnostics_are_deterministic_and_warn_when_flagged():
                for item in result.influence_diagnostics)
     if any(item.flagged_records for item in result.influence_diagnostics):
         assert any("DFBETA" in warning for warning in result.warnings)
+
+
+def test_cox_martingale_and_deviance_residual_diagnostics_are_finite_and_patient_level():
+    import math
+
+    result = analyse_cox(make_cohort())
+    diagnostic = result.residual_diagnostics
+    assert len(diagnostic.points) == result.n
+    assert diagnostic.maximum_absolute_martingale >= 0
+    assert diagnostic.median_absolute_deviance >= 0
+    assert diagnostic.flagged_deviance_records == sum(
+        abs(point[2]) > diagnostic.screening_threshold
+        for point in diagnostic.points
+    )
+    assert diagnostic.screening_threshold == 2.0
+    assert all(
+        all(math.isfinite(value) for value in point)
+        for point in diagnostic.points
+    )
+    assert any("Breslow baseline" in warning for warning in result.warnings)
+

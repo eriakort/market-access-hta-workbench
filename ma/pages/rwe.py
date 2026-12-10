@@ -589,6 +589,33 @@ def render(go_to=None):
             "records, coding and model specification; retain observations unless a defensible "
             "data-quality or protocol reason supports correction or exclusion."
         )
+        st.markdown("**Patient-level martingale and deviance residuals**")
+        residual = cox.residual_diagnostics
+        st.metric("Records with |deviance residual| > 2", residual.flagged_deviance_records)
+        st.caption(
+            f"Maximum |martingale residual|: {residual.maximum_absolute_martingale:.3f}; "
+            f"median |deviance residual|: {residual.median_absolute_deviance:.3f}. "
+            "Residuals are plotted against the fitted linear predictor. Values beyond ±2 "
+            "are a review prompt, not an exclusion rule."
+        )
+        residual_frame = pd.DataFrame([{
+            "Fitted linear predictor": item[0],
+            "Martingale residual": item[1],
+            "Deviance residual": item[2],
+        } for item in residual.points])
+        st.markdown("Martingale residuals")
+        st.scatter_chart(
+            residual_frame, x="Fitted linear predictor", y="Martingale residual"
+        )
+        st.markdown("Deviance residuals")
+        st.scatter_chart(
+            residual_frame, x="Fitted linear predictor", y="Deviance residual"
+        )
+        st.caption(
+            "These are descriptive diagnostics based on a Breslow baseline cumulative "
+            "hazard. They do not constitute a formal global goodness-of-fit test or "
+            "validate proportional hazards, functional form, or causal assumptions."
+        )
         st.markdown("**Continuous-covariate functional-form sensitivity**")
         st.caption(
             "Each continuous term (age, HbA1c, visits) is compared with a model that adds one "

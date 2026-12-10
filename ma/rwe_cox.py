@@ -56,6 +56,15 @@ class CoxFunctionalFormDiagnostic:
 
 
 @dataclass(frozen=True)
+class CoxResidualDiagnostic:
+    maximum_absolute_martingale: float
+    median_absolute_deviance: float
+    flagged_deviance_records: int
+    screening_threshold: float
+    points: tuple[tuple[float, float, float], ...]
+
+
+@dataclass(frozen=True)
 class CoxResult:
     n: int
     events: int
@@ -63,6 +72,7 @@ class CoxResult:
     diagnostics: tuple[PHDiagnostic, ...]
     functional_form_diagnostics: tuple[CoxFunctionalFormDiagnostic, ...]
     influence_diagnostics: tuple[CoxInfluenceDiagnostic, ...]
+    residual_diagnostics: CoxResidualDiagnostic
     converged: bool
     iterations: int
     warnings: tuple[str, ...]
@@ -316,6 +326,50 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         )
         for i, name in enumerate(_COVARIATES)
     )
+    # Breslow baseline cumulative hazard and patient-level martingale/deviance residuals.
+    eta = np.clip(x @ beta, -40.0, 40.0)
+    risk = np.exp(eta)
+    event_times = np.unique(times[events == 1])
+    increments = []
+    cumulative = 0.0
+    cumulative_at_event = []
+    for event_time in event_times:
+        event_mask = (times == event_time) & (events == 1)
+        risk_mask = times >= event_time
+        increment = float(event_mask.sum()) / float(risk[risk_mask].sum())
+        cumulative += increment
+        cumulative_at_event.append(cumulative)
+        increments.append(increment)
+    baseline_hazard_at_stop = np.zeros(len(rows), dtype=float)
+    for index, stop in enumerate(times):
+        event_index = int(np.searchsorted(event_times, stop, side="right")) - 1
+        if event_index >= 0:
+            baseline_hazard_at_stop[index] = cumulative_at_event[event_index]
+    expected_events = risk * baseline_hazard_at_stop
+    martingale = events.astype(float) - expected_events
+    deviance = np.empty(len(rows), dtype=float)
+    for index, residual in enumerate(martingale):
+        if events[index] == 1:
+            term = max(1e-12, 1.0 - residual)
+            deviance[index] = np.sign(residual) * sqrt(
+                max(0.0, -2.0 * (residual + log(term)))
+            )
+        else:
+            deviance[index] = np.sign(residual) * sqrt(
+                max(0.0, -2.0 * residual)
+            )
+    residual_threshold = 2.0
+    residual_diagnostics = CoxResidualDiagnostic(
+        maximum_absolute_martingale=float(np.max(np.abs(martingale))),
+        median_absolute_deviance=float(np.median(np.abs(deviance))),
+        flagged_deviance_records=int(np.sum(np.abs(deviance) > residual_threshold)),
+        screening_threshold=residual_threshold,
+        points=tuple(
+            (float(eta[i]), float(martingale[i]), float(deviance[i]))
+            for i in range(len(rows))
+        ),
+    )
+
     coefficients = []
     for i, name in enumerate(_COVARIATES):
         z = beta[i] / se[i]
@@ -364,6 +418,7 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         "Continuous-covariate functional-form checks compare each linear term with a one-degree-of-freedom quadratic alternative using a partial-likelihood ratio test; they are screening diagnostics, not spline modelling or proof of correct functional form.",
         "The patient-level sandwich variance uses Efron-consistent score residuals and an uncorrected large-sample normal approximation; it does not add cluster-robust inference for repeated records or resolve small-sample limitations.",
         "No time-varying covariates, treatment switching, competing-risk estimand, or external validation is implemented.",
+        "Martingale residuals use a Breslow baseline-hazard estimate; deviance residuals and |2| screens are exploratory fit diagnostics, not formal goodness-of-fit tests.",
         "The cohort is synthetic and illustrative, not clinical evidence.",
     ]
     if any(d.possible_violation for d in diagnostics):
@@ -374,7 +429,7 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         warnings.append("At least one continuous-covariate quadratic sensitivity test is flagged (p<0.05); inspect functional form and consider prespecified splines or clinically justified transformations.")
     return CoxResult(len(rows), event_count, tuple(coefficients), tuple(diagnostics),
                      functional_form_diagnostics, influence_diagnostics,
-                     converged, iterations, tuple(warnings))
+                     residual_diagnostics, converged, iterations, tuple(warnings))
 
 
 def bootstrap_cox(
