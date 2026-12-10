@@ -209,6 +209,58 @@ CASES = [
         ],
         "pitfalls": ["Forgetting that the ceiling is a maximum: negotiated prices can be lower."],
     },
+    {
+        "id": "rare-disease-orphan",
+        "title": "Build an access strategy for a high-cost rare-disease therapy",
+        "paths": ["Pharma", "Consultancy", "Payer / HTA"],
+        "prep": 25, "present": 10,
+        "brief": "A biotech is preparing a one-time enzyme-replacement therapy for a progressive rare disease. The pivotal trial is small and single-arm, the natural-history comparator is imperfect, and annual treatment cost is €480,000. Recommend an evidence and access strategy for Germany and France.",
+        "data": [
+            "Illustrative case assumptions: 180 eligible patients across both markets; treatment effect is supported by a biomarker and a short-term functional endpoint; long-term survival benefit is uncertain. The natural-history comparator is imperfect and requires careful assessment of baseline comparability.",
+            "Germany: orphan-drug status can affect the AMNOG evidence pathway, but the extent of added benefit and the appropriate comparator still matter.",
+            "France: ASMR assessment, hospital funding route and evidence maturity influence price and access; do not assume orphan designation guarantees a favourable ASMR."
+        ],
+        "modules": ["hta", "mea", "itc"],
+        "outline": [
+            "Separate regulatory orphan designation from HTA and reimbursement consequences; neither designation nor rarity guarantees unrestricted access.",
+            "Make the evidence gap explicit: single-arm efficacy, natural-history comparability, endpoint validity, durability and survival extrapolation.",
+            "Propose a feasible external-control plan with prespecified eligibility, index date, outcome definitions, confounder adjustment and sensitivity analyses; state residual bias.",
+            "Build a payer proposition around disease severity, unmet need, budget impact in a very small population and the uncertainty in long-term benefit.",
+            "Offer a time-limited managed access arrangement only if the registry can capture a decision-relevant endpoint, with a defined reassessment date, data owner and exit rule.",
+            "Recommend a cross-market evidence core with country-specific submission strategy; do not transfer the German added-benefit conclusion directly to France."
+        ],
+        "pitfalls": [
+            "Treating orphan designation as an automatic reimbursement or premium-price entitlement.",
+            "Presenting an uncontrolled comparison as causal proof or promising survival gains not observed in the trial.",
+            "Proposing an outcomes-based agreement without a measurable endpoint, data infrastructure or exit criteria."
+        ],
+    },
+    {
+        "id": "oncology-atmp-jca",
+        "title": "Prepare an oncology ATMP for EU JCA and national access",
+        "paths": ["Pharma", "Consultancy", "Payer / HTA"],
+        "prep": 30, "present": 10,
+        "brief": "A company plans to launch an autologous cell therapy for relapsed lymphoma. The pivotal study is single-arm with a high response rate but immature overall survival. Build the evidence plan for EU Joint Clinical Assessment and explain how you will support national decisions in England, Germany and Italy.",
+        "data": [
+            "Illustrative case assumptions: one-time treatment, high upfront acquisition cost, specialist-centre delivery and substantial manufacturing capacity constraints.",
+            "EU JCA assesses relative clinical effectiveness; pricing, reimbursement, economic evaluation and implementation remain national responsibilities.",
+            "Potential evidence issues: external comparator selection, treatment switching, follow-up maturity, endpoint surrogacy, centre effects and generalisability."
+        ],
+        "modules": ["jca", "itc", "hta", "mea"],
+        "outline": [
+            "Start with the JCA scope and anticipate Member State PICOs: population lines, comparator regimens, outcomes and subgroup definitions.",
+            "Map the single-arm evidence gap to each PICO and assess whether an anchored or unanchored indirect comparison is feasible; justify transitivity and exchangeability assumptions.",
+            "Strengthen the clinical package with mature follow-up, blinded endpoint review where relevant, patient-reported outcomes and transparent handling of subsequent therapies.",
+            "Keep the EU clinical assessment separate from national value and access: England, Germany and Italy will still apply their own economic, pricing and implementation processes.",
+            "Model affordability and delivery capacity together: eligible patients, referral pathways, centre throughput, manufacturing slots and one-time budget peaks.",
+            "If proposing staged payment or outcomes-based terms, specify the measurable outcome, observation window, data source, payment schedule and treatment of missing follow-up."
+        ],
+        "pitfalls": [
+            "Assuming a positive JCA automatically produces national reimbursement or a common European price.",
+            "Using response rate as a substitute for mature survival without defending the surrogate relationship.",
+            "Ignoring capacity constraints and the cash-flow impact of one-time treatment."
+        ],
+    },
 ]
 
 QUESTIONS = [

@@ -151,3 +151,14 @@ def test_mission_notes_survive_navigation():
     navigate(at, "missions")
     assert at.text_area[0].value == "My corridor is £1,900–2,100"
     assert not at.exception
+
+def test_case_bank_covers_rare_disease_and_oncology_atmp_archetypes():
+    by_id = {case["id"]: case for case in CASES}
+    assert {"rare-disease-orphan", "oncology-atmp-jca"} <= set(by_id)
+    rare = by_id["rare-disease-orphan"]
+    atmp = by_id["oncology-atmp-jca"]
+    assert "single-arm" in rare["brief"]
+    assert "natural-history" in " ".join(rare["data"])
+    assert "Joint Clinical Assessment" in atmp["brief"]
+    assert {"jca", "itc", "mea"} <= set(atmp["modules"])
+    assert all(case["outline"] and case["pitfalls"] for case in (rare, atmp))
