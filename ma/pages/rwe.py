@@ -622,21 +622,31 @@ def render(go_to=None):
             "The subdistribution hazard ratio is not a risk ratio and is not the cause-specific hazard ratio. "
             "Read it alongside the absolute Aalen–Johansen cumulative-incidence curves above."
         )
-        try:
-            fg_boot = _fine_gray_bootstrap(cohort)
-            st.caption(
-                f"Patient-level bootstrap 95% percentile CI for adjusted treatment sHR: "
-                f"{fg_boot.ci_lower:.2f}–{fg_boot.ci_upper:.2f}; "
-                f"bootstrap SE on log-sHR scale: {fg_boot.standard_error_log_sahr:.3f} "
-                f"({fg_boot.successful_replicates}/{fg_boot.requested_replicates} "
-                "replicates successful)."
-            )
-            st.caption(
-                "The bootstrap resamples patients and refits the Fine–Gray model, including "
-                "the censoring-weight estimate, in each replicate."
-            )
-        except ValueError as exc:
-            st.warning(f"Fine–Gray bootstrap interval could not be estimated: {exc}")
+        st.caption(
+            "A patient-level bootstrap is available on demand. It refits the adjusted model "
+            "and censoring weights in each replicate; this avoids delaying the initial page load."
+        )
+        if st.button("Calculate Fine–Gray bootstrap interval (100 replicates)",
+                     key="rwe_fine_gray_bootstrap"):
+            try:
+                with st.spinner("Running Fine–Gray patient-level bootstrap (100 replicates)…"):
+                    fg_boot = _fine_gray_bootstrap(cohort)
+                st.metric(
+                    "Bootstrap 95% percentile CI for adjusted treatment sHR",
+                    f"{fg_boot.ci_lower:.2f}–{fg_boot.ci_upper:.2f}",
+                    help=(
+                        f"Bootstrap SE on log-sHR scale: {fg_boot.standard_error_log_sahr:.3f}. "
+                        f"{fg_boot.successful_replicates}/{fg_boot.requested_replicates} "
+                        "replicates successful."
+                    ),
+                )
+                st.caption(
+                    f"Bootstrap SE on log-sHR scale: {fg_boot.standard_error_log_sahr:.3f}; "
+                    f"{fg_boot.successful_replicates}/{fg_boot.requested_replicates} "
+                    f"replicates successful ({fg_boot.failed_replicates} failed)."
+                )
+            except ValueError as exc:
+                st.warning(f"Fine–Gray bootstrap interval could not be estimated: {exc}")
         for warning in fine_gray.warnings:
             st.warning(warning)
     except ValueError as exc:
