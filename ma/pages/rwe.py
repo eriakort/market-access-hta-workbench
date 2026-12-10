@@ -811,6 +811,21 @@ def render(go_to=None):
             f"descriptive MACE events per coefficient: {fine_gray.events_per_parameter:.1f}; "
             f"information-matrix condition number: {fine_gray.information_condition_number:.2g}."
         )
+        with st.expander("Patient-level coefficient influence (DFBETA screening)"):
+            st.dataframe([{
+                "Covariate": item.covariate,
+                "Maximum |DFBETA|": item.maximum_absolute_dfbeta,
+                "Records above threshold": item.flagged_records,
+                "Screening threshold": item.screening_threshold,
+            } for item in fine_gray.influence_diagnostics],
+                use_container_width=True, hide_index=True)
+            st.caption(
+                "Approximate case-influence screening uses patient-level score contributions and "
+                "the fitted inverse information matrix. The 2/sqrt(n) threshold is a heuristic, "
+                "not a deletion rule or formal outlier test. The censoring-weight model is treated "
+                "as fixed for this diagnostic; inspect flagged records and rerun prespecified "
+                "sensitivity analyses rather than automatically excluding patients."
+            )
         from ma.rwe_fine_gray import standardize_fine_gray_risks
         standardized = standardize_fine_gray_risks(cohort)
         st.markdown("**Proportional subdistribution-hazards sensitivity**")
