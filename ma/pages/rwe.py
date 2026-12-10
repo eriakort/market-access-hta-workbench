@@ -629,6 +629,21 @@ def render(go_to=None):
                 "Predicted net risk (%)", "Observed KM net risk (%)"
             ]]
         )
+        summary = cox.calibration_summary
+        cal_left, cal_middle, cal_right = st.columns(3)
+        cal_left.metric("Mean predicted one-year net risk", f"{100 * summary.mean_predicted_net_risk:.1f}%")
+        cal_middle.metric("Observed one-year KM net risk", f"{100 * summary.observed_km_net_risk:.1f}%")
+        cal_right.metric(
+            "Calibration-in-the-large difference",
+            f"{100 * summary.calibration_in_large_difference:+.1f} pp",
+            help="Observed overall KM net risk minus mean predicted net risk; positive values indicate underprediction.",
+        )
+        st.metric(
+            "Apparent Cox calibration slope", f"{summary.calibration_slope:.2f}",
+            help=(f"95% model-based CI: {summary.calibration_slope_ci_lower:.2f}–"
+                  f"{summary.calibration_slope_ci_upper:.2f}. A slope of 1 is ideal; "
+                  "below 1 can indicate predictions are too extreme."),
+        )
         st.caption(
             "Patients are ranked by predicted one-year net risk and split into up to five "
             "groups. Observed risk is 1−Kaplan–Meier within each group. Competing deaths are "

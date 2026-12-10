@@ -157,6 +157,19 @@ def test_cox_martingale_and_deviance_residual_diagnostics_are_finite_and_patient
 
 
 
+def test_cox_calibration_summary_reports_apparent_slope_and_calibration_in_large():
+    import math
+
+    summary = analyse_cox(make_cohort()).calibration_summary
+    assert 0 <= summary.mean_predicted_net_risk <= 1
+    assert 0 <= summary.observed_km_net_risk <= 1
+    assert summary.calibration_in_large_difference == pytest.approx(
+        summary.observed_km_net_risk - summary.mean_predicted_net_risk
+    )
+    assert math.isfinite(summary.calibration_slope)
+    assert summary.calibration_slope_ci_lower <= summary.calibration_slope_ci_upper
+
+
 def test_cox_fixed_horizon_calibration_is_grouped_and_bounded():
     result = analyse_cox(make_cohort())
     groups = result.calibration
