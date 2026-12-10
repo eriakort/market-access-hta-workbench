@@ -37,3 +37,27 @@ def test_fine_gray_explains_estimand_and_limitations():
 def test_fine_gray_rejects_small_cohort():
     with pytest.raises(ValueError, match="60 eligible"):
         analyse_fine_gray(make_cohort(10))
+
+
+
+def test_fine_gray_bootstrap_is_reproducible_and_reports_percentile_interval():
+    from ma.rwe_fine_gray import bootstrap_fine_gray
+
+    cohort = make_cohort()
+    first = bootstrap_fine_gray(cohort, n_bootstrap=20, seed=91)
+    second = bootstrap_fine_gray(cohort, n_bootstrap=20, seed=91)
+    assert first == second
+    assert first.estimate > 0
+    assert 0 < first.ci_lower <= first.ci_upper
+    assert first.standard_error_log_sahr >= 0
+    assert first.successful_replicates >= 20
+    assert first.failed_replicates == 20 - first.successful_replicates
+
+
+def test_fine_gray_bootstrap_validates_replicate_count_and_cohort_size():
+    from ma.rwe_fine_gray import bootstrap_fine_gray
+
+    with pytest.raises(ValueError, match="at least 20"):
+        bootstrap_fine_gray(make_cohort(), n_bootstrap=19)
+    with pytest.raises(ValueError, match="At least 60"):
+        bootstrap_fine_gray(make_cohort(10), n_bootstrap=20)
