@@ -1,5 +1,6 @@
 """Real-world evidence lab: emulate a target trial, then see what the design broke."""
 import json
+import pandas as pd
 import streamlit as st
 
 from ma.rwe_weighting import analyse_doubly_robust, analyse_iptw
@@ -553,6 +554,27 @@ def render(go_to=None):
             "Screen p-value": item.p_value,
             "Flag": "Investigate" if item.possible_violation else "No flag",
         } for item in cox.diagnostics], use_container_width=True, hide_index=True)
+        residual_plot = pd.DataFrame([
+            {"Log event time": event_time, "Schoenfeld residual": residual,
+             "Covariate": item.covariate}
+            for item in cox.diagnostics
+            for event_time, residual in item.residual_points
+        ])
+        if not residual_plot.empty:
+            st.markdown("**Event-time residual plot**")
+            st.scatter_chart(
+                residual_plot,
+                x="Log event time",
+                y="Schoenfeld residual",
+                color="Covariate",
+                use_container_width=True,
+            )
+            st.caption(
+                "Each point is the event-time mean Schoenfeld residual for a covariate, "
+                "plotted against log(time + 1). A systematic trend around zero can indicate "
+                "time-varying effects. Ties are averaged; use formal scaled-residual methods "
+                "and prespecified time interactions for confirmatory assessment."
+            )
         st.markdown("**Continuous-covariate functional-form sensitivity**")
         st.caption(
             "Each continuous term (age, HbA1c, visits) is compared with a model that adds one "
