@@ -35,7 +35,7 @@ def test_cox_model_rejects_small_cohort():
 
 def test_cox_model_rejects_too_few_events():
     with pytest.raises(ValueError, match="20 observed events"):
-        analyse_cox(make_cohort(60, seed=3))
+        analyse_cox(make_cohort(120, seed=3))
 
 
 def test_cox_model_rejects_nonconvergence():
