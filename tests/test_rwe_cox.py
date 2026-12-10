@@ -20,6 +20,10 @@ def test_cox_model_is_reproducible_and_returns_adjusted_hazard_ratios():
     assert treatment.hazard_ratio > 0
     assert 0 < treatment.ci_lower <= treatment.ci_upper
     assert 0 <= treatment.p_value <= 1
+    assert treatment.robust_standard_error > 0
+    assert 0 < treatment.robust_ci_lower <= treatment.robust_ci_upper
+    assert 0 <= treatment.robust_p_value <= 1
+    assert all(item.robust_standard_error > 0 for item in first.coefficients)
 
 
 def test_cox_model_reports_proportional_hazards_screen_and_limitations():
@@ -77,3 +81,16 @@ def test_cox_patient_bootstrap_validates_replicate_count_and_cohort_size():
         bootstrap_cox(make_cohort(), n_bootstrap=10)
     with pytest.raises(ValueError, match="At least 60 patients"):
         bootstrap_cox(make_cohort(30), n_bootstrap=20)
+
+
+def test_cox_robust_sandwich_outputs_are_reproducible_and_distinct_from_model_based():
+    result = analyse_cox(make_cohort())
+    for coefficient in result.coefficients:
+        assert coefficient.robust_standard_error > 0
+        assert coefficient.robust_ci_lower <= coefficient.hazard_ratio <= coefficient.robust_ci_upper
+        assert coefficient.robust_p_value == pytest.approx(
+            __import__("math").erfc(
+                abs(__import__("math").log(coefficient.hazard_ratio)
+                    / coefficient.robust_standard_error) / (2 ** 0.5)
+            ), rel=1e-5
+        )

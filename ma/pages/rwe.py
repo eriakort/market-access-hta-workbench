@@ -533,9 +533,18 @@ def render(go_to=None):
             "Hazard ratio": item.hazard_ratio,
             "95% CI lower": item.ci_lower,
             "95% CI upper": item.ci_upper,
-            "Standard error (log HR)": item.standard_error,
-            "Wald p-value": item.p_value,
+            "Model-based SE (log HR)": item.standard_error,
+            "Model-based 95% CI": f"{item.ci_lower:.2f}–{item.ci_upper:.2f}",
+            "Model-based p-value": item.p_value,
+            "Robust sandwich SE (log HR)": item.robust_standard_error,
+            "Robust sandwich 95% CI": f"{item.robust_ci_lower:.2f}–{item.robust_ci_upper:.2f}",
+            "Robust sandwich p-value": item.robust_p_value,
         } for item in cox.coefficients], use_container_width=True, hide_index=True)
+        st.caption(
+            "The table reports both model-based and patient-level sandwich standard errors. "
+            "The sandwich estimator uses the fitted Cox score residuals with Efron tie handling; "
+            "its normal-approximation interval is asymptotic and has no small-sample correction."
+        )
         st.markdown("**Exploratory proportional-hazards diagnostic**")
         st.caption("A residual-versus-log-time correlation screen; p<0.05 is a flag to investigate, not a definitive PH test.")
         st.dataframe([{
