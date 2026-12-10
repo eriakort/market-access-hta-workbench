@@ -75,7 +75,7 @@ def _patient_rows(cohort: list[Patient]) -> list[tuple[int, float, int]]:
         mace_day = patient.event_day
         death_day = patient.competing_event_day
         if (death_day is not None and index < death_day <= censor_day
-                and (mace_day is None or death_day < mace_day)):
+                and (mace_day is None or death_day <= mace_day)):
             status, observed_day = 2, float(death_day)
         elif mace_day is not None and index < mace_day <= censor_day:
             status, observed_day = 1, float(mace_day)
