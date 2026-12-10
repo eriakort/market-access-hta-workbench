@@ -504,6 +504,7 @@ MISSIONS = {
 # One radio drives navigation; ma.ui draws it as grouped nav items, with the
 # group labels generated from MODULE_GROUPS (so adding a module needs no CSS edit).
 from ma.pages import artefacts as artefacts_page
+from ma.pages import dossier_workflow as dossier_workflow_page
 from ma.pages import competency as competency_page
 from ma.pages import professional_development as professional_development_page
 from ma.pages import kpi as kpi_page
@@ -525,7 +526,7 @@ MODULE_GROUPS = [
                  "forecast", "erp", "launch"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "itc"]),
-    ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency", "professional_development", "kpi"]),
+    ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency", "professional_development", "kpi", "dossier_workflow"]),
 ]
 MODULE_LABELS = {
     "home": "Home & learning path",
@@ -557,6 +558,7 @@ MODULE_LABELS = {
     "negotiation": "Negotiation simulator",
     "jca": "EU JCA & PICO scoping",
     "artefacts": "Dossier builder",
+    "dossier_workflow": "Evidence-to-submission workflow",
     "objections": "Payer objections",
     "dashboard": "Capability map",
     "competency": "Competency self-assessment",
@@ -1272,6 +1274,9 @@ elif module == "negotiation":
 
 elif module == "artefacts":
     artefacts_page.render()
+
+elif module == "dossier_workflow":
+    dossier_workflow_page.render()
 
 elif module == "dashboard":
     dashboard_page.render()
