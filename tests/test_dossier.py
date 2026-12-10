@@ -31,12 +31,28 @@ def test_missing_claim_context_is_flagged():
     assert "comparator" in finding.message
 
 
-def test_http_and_unverified_sources_do_not_pass_verification():
-    result = audit_evidence([item(source_url="http://example.org/study",
-                                  verification_status="not verified")], as_of=date(2026, 1, 1))
-    codes = {f.code for f in result.findings}
-    assert {"url-hygiene", "verification-required"} <= codes
+def test_insecure_malformed_and_credential_urls_are_blocking():
+    for url in ("http://example.org/study", "https://example.org/a b",
+                "https://user:secret@example.org/study", "https:///missing-host"):
+        result = audit_evidence([item(source_url=url)], as_of=date(2026, 1, 1))
+        assert "url-hygiene" in {f.code for f in result.findings}
+
+
+def test_unverified_source_is_counted_and_blocks_verification():
+    result = audit_evidence([item(verification_status="not verified")], as_of=date(2026, 1, 1))
+    assert "verification-required" in {f.code for f in result.findings}
     assert result.unverified_items == 1
+
+
+def test_invalid_verification_status_is_blocking():
+    result = audit_evidence([item(verification_status="approved")], as_of=date(2026, 1, 1))
+    assert "invalid-verification-status" in {f.code for f in result.findings}
+    assert result.unverified_items == 1
+
+
+def test_duplicate_evidence_ids_are_blocking():
+    result = audit_evidence([item(), item(claim="A second claim")], as_of=date(2026, 1, 1))
+    assert "duplicate-id" in {f.code for f in result.findings}
 
 
 def test_stale_evidence_is_flagged_after_three_years():
@@ -52,12 +68,28 @@ def test_invalid_and_future_dates_are_flagged():
     assert "future-date" in {f.code for f in future.findings}
 
 
-def test_all_submission_gates_must_pass():
-    rows = [item()]
-    result = submission_gates(rows, methods_complete=True, economic_model_reviewed=True,
+def test_all_submission_gates_must_pass_for_clean_register():
+    result = submission_gates([item()], methods_complete=True, economic_model_reviewed=True,
                               country_pathway_confirmed=True, as_of=date(2026, 1, 1))
     assert result["ready"]
     assert result["passed"] == result["total"]
+    assert "No unresolved evidence-quality findings" in result["gates"]
+
+
+def test_invalid_url_blocks_submission_even_when_record_is_marked_verified():
+    result = submission_gates([item(source_url="http://example.org/study")],
+                              methods_complete=True, economic_model_reviewed=True,
+                              country_pathway_confirmed=True, as_of=date(2026, 1, 1))
+    assert not result["ready"]
+    assert not result["gates"]["No unresolved evidence-quality findings"]
+
+
+def test_future_date_blocks_submission():
+    result = submission_gates([item(publication_date="2027-01-01")],
+                              methods_complete=True, economic_model_reviewed=True,
+                              country_pathway_confirmed=True, as_of=date(2026, 1, 1))
+    assert not result["ready"]
+    assert not result["gates"]["No unresolved evidence-quality findings"]
 
 
 def test_unverified_record_blocks_submission_gate():
@@ -75,13 +107,15 @@ def test_empty_register_and_incomplete_methods_block_submission():
     assert result["passed"] == 0
 
 
-def test_export_contains_provenance_and_limitations():
-    rows = [item()]
+def test_export_contains_provenance_findings_and_limitations():
+    rows = [item(source_url="http://example.org/study")]
     result = submission_gates(rows, methods_complete=True, economic_model_reviewed=True,
                               country_pathway_confirmed=True, as_of=date(2026, 1, 1))
     text = dossier_markdown(product="Product X", indication="Condition X", market="England",
                             comparator="Standard care", objective="Routine NHS access",
                             items=rows, gates=result["gates"])
     assert "Evidence register" in text
-    assert "pubmed.ncbi.nlm.nih.gov" in text
+    assert "example.org" in text
+    assert "Evidence-quality findings" in text
+    assert "url-hygiene" not in text
     assert "do not prove" in text

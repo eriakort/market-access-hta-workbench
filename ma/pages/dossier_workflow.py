@@ -83,15 +83,17 @@ def render():
     items = _items(edited)
     audit = audit_evidence(items, as_of=date.today())
 
-    k1, k2, k3, k4 = st.columns(4)
+    k1, k2, k3, k4, k5 = st.columns(5)
     k1.markdown(tile_html("Evidence records", str(audit.total_items), "claims in register"), unsafe_allow_html=True)
-    k2.markdown(tile_html("Complete", str(audit.complete_items), "all required fields present",
+    k2.markdown(tile_html("Fields complete", str(audit.complete_items), "all required fields present",
                           tone="positive" if audit.complete_items == audit.total_items and items else "caution"),
                 unsafe_allow_html=True)
     k3.markdown(tile_html("Stale", str(audit.stale_items), "publication date over 3 years ago",
                           tone="negative" if audit.stale_items else "neutral"), unsafe_allow_html=True)
     k4.markdown(tile_html("Unverified", str(audit.unverified_items), "claim-to-source review outstanding",
                           tone="negative" if audit.unverified_items else "positive"), unsafe_allow_html=True)
+    k5.markdown(tile_html("Open findings", str(len(audit.findings)), "all must be resolved for readiness",
+                          tone="negative" if audit.findings else "positive"), unsafe_allow_html=True)
 
     if audit.findings:
         st.markdown("**Evidence review queue**")
@@ -105,7 +107,8 @@ def render():
     else:
         st.info("Add evidence records to start the review. An empty register cannot pass submission readiness.")
 
-    section_title(3, "Submission quality gates", "These are explicit sign-offs, not automatic conclusions from a complete register.")
+    section_title(3, "Submission quality gates",
+                  "A clean register is necessary, but expert sign-offs are still required.")
     g1, g2, g3 = st.columns(3)
     methods = g1.checkbox("Methods and analysis plan reviewed", key="dw_methods")
     model = g2.checkbox("Economic model independently reviewed", key="dw_model")
@@ -123,7 +126,8 @@ def render():
                                for name, ok in result["gates"].items()])
     st.dataframe(gate_frame, hide_index=True, use_container_width=True)
 
-    section_title(4, "Export the working dossier", "The export preserves the evidence register and outstanding sign-offs.")
+    section_title(4, "Export the working dossier",
+                  "The export preserves the evidence register, quality findings and outstanding sign-offs.")
     export = dossier_markdown(
         product=product, indication=indication, market=market, comparator=comparator,
         objective=objective, items=items, gates=result["gates"],
