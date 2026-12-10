@@ -39,6 +39,14 @@ class PHDiagnostic:
 
 
 @dataclass(frozen=True)
+class CoxInfluenceDiagnostic:
+    covariate: str
+    maximum_absolute_dfbeta: float
+    flagged_records: int
+    screening_threshold: float
+
+
+@dataclass(frozen=True)
 class CoxFunctionalFormDiagnostic:
     covariate: str
     likelihood_ratio_statistic: float
@@ -54,6 +62,7 @@ class CoxResult:
     coefficients: tuple[CoxCoefficient, ...]
     diagnostics: tuple[PHDiagnostic, ...]
     functional_form_diagnostics: tuple[CoxFunctionalFormDiagnostic, ...]
+    influence_diagnostics: tuple[CoxInfluenceDiagnostic, ...]
     converged: bool
     iterations: int
     warnings: tuple[str, ...]
@@ -199,9 +208,9 @@ def _functional_form_diagnostics(times: np.ndarray, events: np.ndarray,
     return tuple(diagnostics)
 
 
-def _robust_covariance(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
-                       x: np.ndarray, information: np.ndarray) -> np.ndarray:
-    """Patient-level sandwich covariance using Efron-consistent score residuals."""
+def _score_residuals(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
+                    x: np.ndarray) -> np.ndarray:
+    """Return patient-level score residuals using Efron tie handling."""
     eta = np.clip(x @ beta, -40.0, 40.0)
     risk = np.exp(eta)
     scores = np.zeros_like(x)
@@ -224,6 +233,13 @@ def _robust_covariance(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
             scores[risk_mask] -= (
                 adjusted_risk[:, None] * (x[risk_mask] - mean) / denominator
             )
+    return scores
+
+
+def _robust_covariance(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
+                       x: np.ndarray, information: np.ndarray) -> np.ndarray:
+    """Patient-level sandwich covariance using Efron-consistent score residuals."""
+    scores = _score_residuals(beta, times, events, x)
     try:
         bread = np.linalg.inv(information)
     except np.linalg.LinAlgError as exc:
@@ -283,6 +299,18 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
     except np.linalg.LinAlgError as exc:
         raise ValueError("Cox model variance could not be estimated because information is singular.") from exc
     robust_covariance = _robust_covariance(beta, times, events, x, information)
+    score_residuals = _score_residuals(beta, times, events, x)
+    dfbeta = score_residuals @ covariance
+    influence_threshold = 2.0 / sqrt(len(rows))
+    influence_diagnostics = tuple(
+        CoxInfluenceDiagnostic(
+            covariate=name,
+            maximum_absolute_dfbeta=float(np.max(np.abs(dfbeta[:, i] / se[i]))),
+            flagged_records=int(np.sum(np.abs(dfbeta[:, i] / se[i]) > influence_threshold)),
+            screening_threshold=float(influence_threshold),
+        )
+        for i, name in enumerate(_COVARIATES)
+    )
     robust_se = np.sqrt(np.maximum(np.diag(robust_covariance), 0.0))
     se = np.sqrt(np.maximum(np.diag(covariance), 0.0))
     if (not np.all(np.isfinite(se)) or np.any(se <= 0)
@@ -340,10 +368,13 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
     ]
     if any(d.possible_violation for d in diagnostics):
         warnings.append("At least one residual-time trend screen is flagged (p<0.05); investigate proportional-hazards violations and consider time-varying effects.")
+    if any(d.flagged_records for d in influence_diagnostics):
+        warnings.append("One or more Cox coefficients have records exceeding the approximate 2/sqrt(n) DFBETA screening threshold; inspect influence and data quality without automatic exclusion.")
     if any(d.possible_nonlinearity for d in functional_form_diagnostics):
         warnings.append("At least one continuous-covariate quadratic sensitivity test is flagged (p<0.05); inspect functional form and consider prespecified splines or clinically justified transformations.")
     return CoxResult(len(rows), event_count, tuple(coefficients), tuple(diagnostics),
-                     functional_form_diagnostics, converged, iterations, tuple(warnings))
+                     functional_form_diagnostics, influence_diagnostics,
+                     converged, iterations, tuple(warnings))
 
 
 def bootstrap_cox(
