@@ -35,6 +35,16 @@ def test_primary_source_still_requires_claim_scope_review():
     assert result["claim_verified"] is False
 
 
+def test_partial_verification_is_not_promoted_by_primary_url():
+    result = assess_record({
+        "source_url": "https://www.cms.gov/policy",
+        "source_title": "CMS policy",
+        "last_verified": "2026-12-01",
+        "verified": "partial",
+    }, today=date(2026, 12, 10))
+    assert result["status"] == "Partially verified — check claim scope"
+
+
 def test_stale_source_is_flagged_even_if_marked_verified():
     result = assess_record({
         "source_url": "https://www.nice.org.uk/guidance",
