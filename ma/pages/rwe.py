@@ -13,6 +13,7 @@ from ma.rwe_survival import analyse_survival
 from ma.rwe_cox import analyse_cox
 from ma.rwe_competing import analyse_competing_risks, bootstrap_competing_risks
 from ma.rwe_fine_gray import analyse_fine_gray, bootstrap_fine_gray
+from ma.rwe_estimand_comparison import compare_competing_risk_estimands
 from ma.rwe_protocol import (
     ASSIGNMENT_OPTIONS, TIME_ZERO_OPTIONS, CONTRAST_OPTIONS, ANALYSIS_OPTIONS,
     CONFOUNDING_OPTIONS, ADHERENCE_OPTIONS, COMPETING_OPTIONS, MISSING_OPTIONS,
@@ -42,6 +43,11 @@ def _competing_risk_bootstrap(cohort):
 @st.cache_data(show_spinner=False)
 def _fine_gray_bootstrap(cohort):
     return bootstrap_fine_gray(cohort, n_bootstrap=100)
+
+
+@st.cache_data(show_spinner=False)
+def _estimand_comparison(cohort):
+    return compare_competing_risk_estimands(cohort)
 
 
 def render(go_to=None):
@@ -657,6 +663,51 @@ def render(go_to=None):
             st.warning(warning)
     except ValueError as exc:
         st.error(f"Adjusted Fine–Gray analysis could not be estimated: {exc}")
+
+    section_title("18", "Interpret the competing-risk estimands side by side",
+                  "Compare the cause-specific hazard, Fine–Gray subdistribution hazard, and absolute cumulative-incidence difference without treating them as interchangeable.")
+    try:
+        comparison = _estimand_comparison(cohort)
+        st.dataframe([
+            {
+                "Estimand": "Cause-specific hazard ratio",
+                "Estimate": comparison.cause_specific_hr,
+                "95% CI": f"{comparison.cause_specific_ci_lower:.2f}–{comparison.cause_specific_ci_upper:.2f}",
+                "Analysis set N": comparison.cause_specific_n,
+                "Events": comparison.cause_specific_events,
+                "Interpretation": "Instantaneous MACE hazard among patients still event-free; competing death is censored.",
+            },
+            {
+                "Estimand": "Fine–Gray subdistribution HR",
+                "Estimate": comparison.subdistribution_hr,
+                "95% CI": f"{comparison.subdistribution_ci_lower:.2f}–{comparison.subdistribution_ci_upper:.2f}",
+                "Analysis set N": comparison.fine_gray_n,
+                "Events": comparison.fine_gray_events,
+                "Interpretation": "Relative subdistribution hazard linked to the MACE cumulative-incidence function; competing deaths remain represented in the risk set.",
+            },
+            {
+                "Estimand": "Unadjusted 1-year MACE CIF difference",
+                "Estimate": comparison.cif_difference_pp,
+                "95% CI": "Not adjusted",
+                "Analysis set N": comparison.cif_n,
+                "Events": comparison.cif_events,
+                "Interpretation": "Absolute treated-minus-comparator probability difference from Aalen–Johansen.",
+            },
+        ], use_container_width=True, hide_index=True)
+        st.info(
+            "These estimates answer different questions. A cause-specific HR is not a Fine–Gray sHR, "
+            "and neither is an absolute risk difference. The Aalen–Johansen contrast is unadjusted; "
+            "the regression estimates are adjusted associations. Do not select a model by which p-value "
+            "is smaller — prespecify the estimand based on the clinical and payer decision."
+        )
+        st.warning(
+            "The underlying analyses use related but not identical eligibility/censoring implementations "
+            "and simplified model-based inference. This side-by-side view is a teaching comparison, not "
+            "a formal head-to-head estimator validation. Residual confounding, informative censoring, "
+            "model misspecification, and the synthetic nature of the cohort remain."
+        )
+    except ValueError as exc:
+        st.warning(f"Competing-risk estimand comparison could not be completed: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
