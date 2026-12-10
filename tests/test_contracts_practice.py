@@ -75,7 +75,7 @@ def test_channel_net_rejects_invalid_deduction_rates(rate):
 
 @pytest.mark.parametrize("mix", [
     {"Commercial": -0.1, "Cash / other": 1.1},
-    {"Commercial": float("nan), "Cash / other": 1.0},
+    {"Commercial": float("nan"), "Cash / other": 1.0},
     {"Unknown channel": 1.0},
     {},
 ])
