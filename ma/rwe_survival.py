@@ -59,6 +59,8 @@ def _patient_rows(cohort: list[Patient]) -> list[tuple[int, float, int]]:
             continue
         if index < patient.dx_day or index >= ADMIN_END:
             continue
+        if patient.event_day is not None and patient.event_day < index:
+            continue
         censor_day = min(float(ADMIN_END), float(patient.end_day), index + YEAR)
         if patient.gap:
             gap_start, gap_end = patient.gap
