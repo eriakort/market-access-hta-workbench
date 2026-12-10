@@ -10,7 +10,7 @@ from ma.rwe_bootstrap import bootstrap_aipw, bootstrap_ipcw
 from ma.rwe_heterogeneity import analyse_subgroup_heterogeneity
 from ma.rwe_interactions import analyse_aipw_interactions
 from ma.rwe_survival import analyse_survival
-from ma.rwe_cox import analyse_cox
+from ma.rwe_cox import analyse_cox, bootstrap_cox
 from ma.rwe_competing import analyse_competing_risks, bootstrap_competing_risks
 from ma.rwe_fine_gray import analyse_fine_gray, bootstrap_fine_gray
 from ma.rwe_estimand_comparison import compare_competing_risk_estimands
@@ -48,6 +48,11 @@ def _fine_gray_bootstrap(cohort):
 @st.cache_data(show_spinner=False)
 def _estimand_comparison(cohort):
     return compare_competing_risk_estimands(cohort)
+
+
+@st.cache_data(show_spinner=False)
+def _cox_bootstrap(cohort):
+    return bootstrap_cox(cohort, n_bootstrap=100)
 
 
 def render(go_to=None):
@@ -539,6 +544,31 @@ def render(go_to=None):
             "Screen p-value": item.p_value,
             "Flag": "Investigate" if item.possible_violation else "No flag",
         } for item in cox.diagnostics], use_container_width=True, hide_index=True)
+        st.caption(
+            "A patient-level bootstrap is available on demand. It resamples patients and refits "
+            "the adjusted Cox model; the percentile interval is reported on the hazard-ratio scale."
+        )
+        if st.button("Calculate adjusted Cox bootstrap interval (100 replicates)",
+                     key="rwe_cox_bootstrap"):
+            try:
+                with st.spinner("Running Cox patient-level bootstrap (100 replicates)…"):
+                    cox_boot = _cox_bootstrap(cohort)
+                st.metric(
+                    "Bootstrap 95% percentile CI for adjusted treatment HR",
+                    f"{cox_boot.ci_lower:.2f}–{cox_boot.ci_upper:.2f}",
+                    help=(
+                        f"Bootstrap SE on log-HR scale: {cox_boot.standard_error_log_hr:.3f}. "
+                        f"{cox_boot.successful_replicates}/{cox_boot.requested_replicates} "
+                        "replicates successful."
+                    ),
+                )
+                st.caption(
+                    f"Bootstrap SE on log-HR scale: {cox_boot.standard_error_log_hr:.3f}; "
+                    f"{cox_boot.successful_replicates}/{cox_boot.requested_replicates} "
+                    f"replicates successful ({cox_boot.failed_replicates} failed)."
+                )
+            except ValueError as exc:
+                st.warning(f"Cox bootstrap interval could not be estimated: {exc}")
         for warning in cox.warnings:
             st.warning(warning)
     except ValueError as exc:
