@@ -56,8 +56,10 @@ STALE_AFTER_DAYS = 1095
 
 
 def _parse_date(value: str):
+    raw = str(value).strip()
     try:
-        return date.fromisoformat(str(value).strip())
+        parsed = date.fromisoformat(raw)
+        return parsed if parsed.isoformat() == raw else None
     except (TypeError, ValueError):
         return None
 
