@@ -13,7 +13,7 @@ from ma.rwe_interactions import analyse_aipw_interactions
 from ma.rwe_survival import analyse_survival
 from ma.rwe_cox import analyse_cox, bootstrap_cox
 from ma.rwe_competing import analyse_competing_risks, bootstrap_competing_risks
-from ma.rwe_fine_gray import analyse_fine_gray, bootstrap_fine_gray
+from ma.rwe_fine_gray import (\n    analyse_fine_gray, bootstrap_fine_gray, bootstrap_standardized_fine_gray_risks,\n)
 from ma.rwe_estimand_comparison import compare_competing_risk_estimands
 from ma.rwe_protocol import (
     ASSIGNMENT_OPTIONS, TIME_ZERO_OPTIONS, CONTRAST_OPTIONS, ANALYSIS_OPTIONS,
@@ -44,6 +44,12 @@ def _competing_risk_bootstrap(cohort):
 @st.cache_data(show_spinner=False)
 def _fine_gray_bootstrap(cohort):
     return bootstrap_fine_gray(cohort, n_bootstrap=100)
+
+
+
+@st.cache_data(show_spinner=False)
+def _fine_gray_standardized_bootstrap(cohort):
+    return bootstrap_standardized_fine_gray_risks(cohort, n_bootstrap=100)
 
 
 @st.cache_data(show_spinner=False)
@@ -804,6 +810,49 @@ def render(go_to=None):
         sr1.metric("Treated standardized risk", f"{100 * standardized.treated_risk:.1f}%")
         sr2.metric("Comparator standardized risk", f"{100 * standardized.comparator_risk:.1f}%")
         sr3.metric("Standardized risk difference", f"{100 * standardized.risk_difference:+.1f} pp")
+
+        st.caption(
+            "A patient-level bootstrap can quantify sampling uncertainty for these standardized risks. "
+            "Each replicate refits the Fine–Gray model and recomputes both counterfactual risks."
+        )
+        if st.button("Calculate standardized-risk bootstrap intervals (100 replicates)",
+                     key="rwe_fine_gray_standardized_bootstrap"):
+            try:
+                with st.spinner("Refitting standardized Fine–Gray risks across 100 patient bootstrap samples…"):
+                    standardized_boot = _fine_gray_standardized_bootstrap(cohort)
+                st.dataframe([
+                    {
+                        "Standardized outcome": "Treated risk",
+                        "95% bootstrap percentile CI": (
+                            f"{100 * standardized_boot.treated_ci_lower:.1f}%–"
+                            f"{100 * standardized_boot.treated_ci_upper:.1f}%"
+                        ),
+                        "Bootstrap SE": f"{100 * standardized_boot.treated_standard_error:.2f} pp",
+                    },
+                    {
+                        "Standardized outcome": "Comparator risk",
+                        "95% bootstrap percentile CI": (
+                            f"{100 * standardized_boot.comparator_ci_lower:.1f}%–"
+                            f"{100 * standardized_boot.comparator_ci_upper:.1f}%"
+                        ),
+                        "Bootstrap SE": f"{100 * standardized_boot.comparator_standard_error:.2f} pp",
+                    },
+                    {
+                        "Standardized outcome": "Risk difference",
+                        "95% bootstrap percentile CI": (
+                            f"{100 * standardized_boot.risk_difference_ci_lower:+.1f} to "
+                            f"{100 * standardized_boot.risk_difference_ci_upper:+.1f} pp"
+                        ),
+                        "Bootstrap SE": f"{100 * standardized_boot.risk_difference_standard_error:.2f} pp",
+                    },
+                ], use_container_width=True, hide_index=True)
+                st.caption(
+                    f"{standardized_boot.successful_replicates}/{standardized_boot.requested_replicates} "
+                    f"replicates successful; {standardized_boot.failed_replicates} failed. "
+                    "Intervals quantify patient-sampling variability under the fitted model."
+                )
+            except ValueError as exc:
+                st.warning(f"Standardized-risk bootstrap could not be estimated: {exc}")
         st.caption(
             f"Model-based standardized subdistribution risks through day {standardized.horizon_days}; "
             f"predictions average both counterfactual treatment assignments over the same {standardized.n:,} "

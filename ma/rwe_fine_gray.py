@@ -58,6 +58,22 @@ class FineGrayStandardizedResult:
 
 
 
+@dataclass(frozen=True)
+class FineGrayStandardizedBootstrapResult:
+    treated_ci_lower: float
+    treated_ci_upper: float
+    comparator_ci_lower: float
+    comparator_ci_upper: float
+    risk_difference_ci_lower: float
+    risk_difference_ci_upper: float
+    treated_standard_error: float
+    comparator_standard_error: float
+    risk_difference_standard_error: float
+    requested_replicates: int
+    successful_replicates: int
+    failed_replicates: int
+
+
 def _rows(cohort: list[Patient]) -> list[tuple[float, int, np.ndarray]]:
     """Return duration, status (0=censor, 1=MACE, 2=competing death), covariates."""
     rows = []
@@ -347,4 +363,62 @@ def standardize_fine_gray_risks(
         n=len(rows), horizon_days=int(horizon_days), treated_risk=treated_risk,
         comparator_risk=comparator_risk, risk_difference=treated_risk - comparator_risk,
         baseline_cumulative_subdistribution_hazard=float(cumulative_hazard),
+    )
+
+
+def bootstrap_standardized_fine_gray_risks(
+    cohort: list[Patient],
+    horizon_days: int = YEAR,
+    n_bootstrap: int = 100,
+    seed: int = 20261215,
+) -> FineGrayStandardizedBootstrapResult:
+    """Patient-level bootstrap for counterfactual standardized absolute risks.
+
+    Each replicate resamples patients and refits the Fine–Gray regression,
+    censoring weights, and baseline subdistribution hazard before averaging
+    both counterfactual treatment risks over that replicate's sampled cohort.
+    """
+    if n_bootstrap < 20:
+        raise ValueError("n_bootstrap must be at least 20.")
+    if len(cohort) < 60:
+        raise ValueError("At least 60 patients are required for standardized Fine–Gray bootstrap inference.")
+    if horizon_days <= 0:
+        raise ValueError("horizon_days must be a positive integer.")
+    rng = random.Random(seed)
+    treated: list[float] = []
+    comparator: list[float] = []
+    differences: list[float] = []
+    for _ in range(n_bootstrap):
+        sample = [cohort[rng.randrange(len(cohort))] for _ in cohort]
+        try:
+            estimate = standardize_fine_gray_risks(sample, horizon_days=horizon_days)
+            values = (estimate.treated_risk, estimate.comparator_risk, estimate.risk_difference)
+            if all(np.isfinite(value) for value in values):
+                treated.append(values[0])
+                comparator.append(values[1])
+                differences.append(values[2])
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError):
+            continue
+    minimum = max(20, int(np.ceil(0.8 * n_bootstrap)))
+    if len(treated) < minimum:
+        raise ValueError(
+            f"Only {len(treated)} of {n_bootstrap} standardized Fine–Gray bootstrap replicates "
+            f"were estimable; at least {minimum} are required. Review arm sizes, event support, "
+            "and model stability."
+        )
+    t = np.asarray(treated, dtype=float)
+    c = np.asarray(comparator, dtype=float)
+    d = np.asarray(differences, dtype=float)
+    tlo, thi = np.quantile(t, [0.025, 0.975])
+    clo, chi = np.quantile(c, [0.025, 0.975])
+    dlo, dhi = np.quantile(d, [0.025, 0.975])
+    return FineGrayStandardizedBootstrapResult(
+        treated_ci_lower=float(tlo), treated_ci_upper=float(thi),
+        comparator_ci_lower=float(clo), comparator_ci_upper=float(chi),
+        risk_difference_ci_lower=float(dlo), risk_difference_ci_upper=float(dhi),
+        treated_standard_error=float(np.std(t, ddof=1)),
+        comparator_standard_error=float(np.std(c, ddof=1)),
+        risk_difference_standard_error=float(np.std(d, ddof=1)),
+        requested_replicates=n_bootstrap, successful_replicates=len(treated),
+        failed_replicates=n_bootstrap - len(treated),
     )

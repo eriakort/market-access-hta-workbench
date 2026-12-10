@@ -85,3 +85,34 @@ def test_fine_gray_standardized_risks_reject_invalid_horizon():
 
     with pytest.raises(ValueError, match="positive"):
         standardize_fine_gray_risks(make_cohort(), horizon_days=0)
+
+
+def test_standardized_fine_gray_bootstrap_is_reproducible():
+    from ma.rwe_fine_gray import bootstrap_standardized_fine_gray_risks
+
+    cohort = make_cohort()
+    first = bootstrap_standardized_fine_gray_risks(cohort, n_bootstrap=20, seed=71)
+    second = bootstrap_standardized_fine_gray_risks(cohort, n_bootstrap=20, seed=71)
+    assert first == second
+    assert first.successful_replicates >= 20
+    assert first.failed_replicates == 20 - first.successful_replicates
+    for lower, upper in (
+        (first.treated_ci_lower, first.treated_ci_upper),
+        (first.comparator_ci_lower, first.comparator_ci_upper),
+        (first.risk_difference_ci_lower, first.risk_difference_ci_upper),
+    ):
+        assert lower <= upper
+    assert first.treated_standard_error >= 0
+    assert first.comparator_standard_error >= 0
+    assert first.risk_difference_standard_error >= 0
+
+
+def test_standardized_fine_gray_bootstrap_validates_inputs():
+    from ma.rwe_fine_gray import bootstrap_standardized_fine_gray_risks
+
+    with pytest.raises(ValueError, match="at least 20"):
+        bootstrap_standardized_fine_gray_risks(make_cohort(), n_bootstrap=19)
+    with pytest.raises(ValueError, match="At least 60"):
+        bootstrap_standardized_fine_gray_risks(make_cohort(10), n_bootstrap=20)
+    with pytest.raises(ValueError, match="positive"):
+        bootstrap_standardized_fine_gray_risks(make_cohort(), horizon_days=0, n_bootstrap=20)
