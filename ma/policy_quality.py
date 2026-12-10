@@ -85,8 +85,11 @@ def assess_record(record, today: date | None = None) -> dict:
         "source_tier": tier,
         "age_days": age_days,
         "status": status,
-        "metadata_complete": bool(url and title and raw_date and not date_error
-                                  and (not verified or verified in VALID_VERIFICATION)),
+        "metadata_complete": bool(
+            url and title and raw_date and not date_error
+            and tier not in {"missing", "unclassified"}
+            and (not verified or verified in VALID_VERIFICATION)
+        ),
         "claim_verified": False,
     }
 
