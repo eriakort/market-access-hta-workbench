@@ -308,6 +308,77 @@ def build_evidence_plan(product: str, indication: str, decision: str, market: st
     }
 
 
+
+def build_development_roadmap(
+    framework: tuple[Competency, ...],
+    targets: dict[str, dict],
+) -> dict:
+    """Prioritise self-assessed competency gaps into actionable learning steps.
+
+    Levels are self-assessed planning inputs, not evidence of demonstrated
+    competence. A gap is the sequence of proficiency statements between the
+    current and target levels; each row retains its suggested module and
+    work-product example from the framework.
+    """
+    if not isinstance(targets, dict):
+        raise ValueError("Development targets must be a competency mapping.")
+    known_ids = {item.id for item in framework}
+    unknown = set(targets) - known_ids
+    if unknown:
+        raise ValueError(f"Unknown competency ids: {', '.join(sorted(unknown))}")
+    items = []
+    # Only competencies explicitly present in the submitted target map are
+    # considered configured. This keeps partial plans partial rather than
+    # silently inventing default gaps for every framework competency.
+    framework_by_id = {item.id: item for item in framework}
+    for competency_id, config in targets.items():
+        competency = framework_by_id[competency_id]
+        if not isinstance(config, dict):
+            raise ValueError(f"{competency.id}: target must be an object.")
+        current = config.get("current_level", 1)
+        target = config.get("target_level", 3)
+        if type(current) is not int or current not in range(1, 5):
+            raise ValueError(f"{competency.id}: current level must be an integer from 1 to 4.")
+        if type(target) is not int or target not in range(1, 5):
+            raise ValueError(f"{competency.id}: target level must be an integer from 1 to 4.")
+        if target <= current:
+            continue
+        gap = target - current
+        score = gap * competency.weight
+        priority = "Critical" if score >= 6 else "High" if score >= 4 else "Medium" if score >= 2 else "Low"
+        items.append({
+            "competency_id": competency.id,
+            "domain": competency.domain,
+            "competency": competency.statement,
+            "current_level": current,
+            "target_level": target,
+            "gap_levels": list(range(current + 1, target + 1)),
+            "learning_steps": list(competency.levels[current:target]),
+            "suggested_module": competency.module,
+            "weight": competency.weight,
+            "gap": gap,
+            "priority_score": score,
+            "priority": priority,
+            "evidence_milestone": competency.evidence_example,
+            "status": "Not started",
+        })
+    priority_order = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
+    items.sort(key=lambda row: (-row["priority_score"], priority_order[row["priority"]], row["competency_id"]))
+    summary = {
+        "competencies_reviewed": len(framework),
+        "gaps_identified": len(items),
+        "by_priority": {level: sum(row["priority"] == level for row in items)
+                        for level in ("Critical", "High", "Medium", "Low")},
+        "weighted_gap_points": sum(row["priority_score"] for row in items),
+    }
+    return {
+        "items": items,
+        "summary": summary,
+        "method": "Gap size × framework importance weight; prioritisation is a learning heuristic, not a validated performance score.",
+        "guardrail": "Current and target proficiency levels are self-assessed planning inputs. They do not establish competence; completion requires reviewable work-product evidence and appropriate expert appraisal.",
+    }
+
+
 MASTERY_RUBRIC = (
     ("Scientific and methodological quality", "Methods fit the question; assumptions and limitations are explicit."),
     ("Decision relevance", "Evidence addresses the payer, HTA or business decision and relevant population."),
