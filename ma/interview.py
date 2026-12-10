@@ -261,6 +261,34 @@ CASES = [
             "Ignoring capacity constraints and the cash-flow impact of one-time treatment."
         ],
     },
+
+    {
+        "id": "us-oncology-payer-launch",
+        "title": "Build a US payer access and gross-to-net strategy",
+        "paths": ["Pharma", "Consultancy", "Payer / HTA"],
+        "prep": 25, "present": 10,
+        "brief": "You are preparing the US launch of an oral oncology medicine with a list price of $18,000 per month. The leadership team wants broad access without allowing gross-to-net deductions to make the launch uneconomic. Recommend a channel strategy and the evidence and contracting plan for the first two years.",
+        "data": [
+            "Illustrative case assumptions: channel mix is 35% commercial, 30% Medicare Part D, 15% Medicaid, 10% 340B and 10% cash; these are teaching inputs, not a market forecast.",
+            "Use the US Gross-to-Net simulator to apply channel-specific rebates, statutory discounts and fees; do not apply every deduction to every channel.",
+            "The payer evidence package includes comparative clinical evidence, budget impact, real-world utilisation monitoring and a plan to assess adherence and persistence."
+        ],
+        "modules": ["gtn", "pricing", "bim", "mea"],
+        "outline": [
+            "Segment the market by channel and identify who controls access: commercial plans and PBMs, Part D plans, Medicaid programmes and 340B covered entities do not operate as one payer.",
+            "Build a channel-weighted gross-to-net waterfall. Apply rebates, statutory discounts, fees and patient support only where relevant, and reconcile gross sales to net revenue without double-counting.",
+            "Translate clinical differentiation into payer-relevant evidence: comparator choice, line of therapy, subgroup benefit, safety, budget impact and real-world persistence.",
+            "Set a contracting strategy by segment: use formulary rebates where they can change access, avoid paying for non-incremental volume, and assess the administrative and compliance burden of outcomes-based terms.",
+            "Stress-test access and net revenue under alternative channel mix, rebate pressure, utilisation and persistence; show the break-even net price and the trade-off between breadth of access and margin.",
+            "Recommend launch guardrails, data monitoring and renegotiation triggers. State clearly which assumptions need validation before committing the forecast."
+        ],
+        "pitfalls": [
+            "Applying a single rebate percentage to all US lives or treating list price as manufacturer revenue.",
+            "Double-counting statutory discounts, commercial rebates, patient support or 340B exposure across channels.",
+            "Assuming a rebate automatically secures preferred formulary placement or that one contract structure fits every payer segment.",
+            "Presenting illustrative channel mix and deductions as current market facts."
+        ],
+    },
 ]
 
 QUESTIONS = [
