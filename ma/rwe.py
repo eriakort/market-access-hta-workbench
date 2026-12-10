@@ -83,9 +83,15 @@ def make_cohort(n: int = 2400, seed: int = 20261209) -> list[Patient]:
                         + (0.04 if prior_cvd else 0.0))
         death_time = dx_day + rng.expovariate(death_hazard / YEAR)
         competing_event_day = int(round(death_time)) if death_time <= ADMIN_END else None
-        # Preserve the original MACE process and treatment assignment so
-        # existing teaching scenarios remain stable. Competing-risk and
-        # cause-specific analyses resolve the first event at their index date.
+        # A patient who experiences MACE or non-MACE death before the first
+        # prescription cannot subsequently enter the treated new-user arm.
+        # Keep the original immortal-time teaching setup intact while retaining
+        # death dates for competing-risk analyses.
+        if rx is not None and (
+            (event_day is not None and event_day <= rx)
+            or (competing_event_day is not None and competing_event_day <= rx)
+        ):
+            rx = None
         gap = None
         if rng.random() < 0.10 + 0.25 * frailty:
             start = dx_day + rng.randint(120, 500)
