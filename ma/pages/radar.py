@@ -1,7 +1,7 @@
 """Policy Radar: sourced, dated quiz on current market access policy."""
 import streamlit as st
 
-from ma import quiz
+from ma import quiz, data, policy_quality
 from ma.pages.common import get_progress
 from ma.ui import page_header, pill_html, tile_html
 
@@ -10,7 +10,8 @@ def render():
     bank = quiz.load_quiz()
     page_header("Learn · Policy radar", "Know the rules interviewers ask about",
                 "Short questions on current pricing and HTA policy. Every answer links to its source and the date it "
-                "was checked.", chip=f"{len(bank)} questions")
+                "was checked. Source authority and freshness are screened separately from factual verification.",
+                chip=f"{len(bank)} questions")
     progress = get_progress()
     topics = sorted(bank["topic"].unique())
     chosen = st.multiselect("Topics", topics, default=topics, key="qz_topics")
@@ -21,6 +22,30 @@ def render():
     t1.markdown(tile_html("Answered", f"{answered} / {len(sub)}"), unsafe_allow_html=True)
     t2.markdown(tile_html("Correct", correct, tone="positive" if correct else None), unsafe_allow_html=True)
     t3.markdown(tile_html("Score", f"{pct:.0f}%"), unsafe_allow_html=True)
+
+    queue = policy_quality.audit_policy_sources(
+        data.frame("hta_markets.csv"), data.frame("thresholds.csv"),
+        data.frame("jca_facts.csv"), bank,
+    )
+    summary = policy_quality.review_summary(queue)
+    q1, q2, q3, q4 = st.columns(4)
+    q1.metric("Policy records screened", summary["records"])
+    q2.metric("Primary-source links", summary["primary"])
+    q3.metric("Secondary-source links", summary["secondary"])
+    q4.metric("Stale records", summary["stale"])
+    with st.expander("Policy source-quality review queue", expanded=False):
+        st.caption(
+            "A primary-source URL is not proof that every statement in a row is supported. "
+            "Secondary sources need corroboration; stale, missing and unclassified provenance needs review. "
+            "This screen deliberately never labels a claim factually verified."
+        )
+        view = queue[["record_type", "record", "source_tier", "last_verified",
+                      "age_days", "review_status", "claim"]].copy()
+        st.dataframe(view, hide_index=True, use_container_width=True)
+        for _, row in queue[queue["review_status"] != "Primary source listed — verify claim scope"].iterrows():
+            if row["source_url"]:
+                st.markdown(f"- **{row['record_type']} · {row['record']}** — "
+                            f"[Open cited source]({row['source_url']}) · {row['review_status']}")
     if sub.empty:
         st.info("Pick at least one topic.")
         return
