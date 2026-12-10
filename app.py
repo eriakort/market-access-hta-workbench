@@ -516,11 +516,12 @@ from ma.pages import evidence as evidence_page
 from ma.pages import rwe as rwe_page
 from ma.pages import submission as submission_page
 from ma.pages import negotiation as negotiation_page
+from ma.pages import country_access as country_access_page
 from ma.pages import psa as psa_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "submission", "bim",
+    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "submission", "country_access", "bim",
                  "forecast", "erp", "launch"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "itc"]),
@@ -540,6 +541,7 @@ MODULE_LABELS = {
     "evidence": "Evidence synthesis",
     "rwe": "Real-world evidence",
     "submission": "Submission writing",
+    "country_access": "Country access pathways",
     "bim": "Budget impact",
     "forecast": "Market sizing & forecast",
     "pricing": "Pricing rules lab",
@@ -1255,6 +1257,9 @@ elif module == "rwe":
 
 elif module == "submission":
     submission_page.render()
+
+elif module == "country_access":
+    country_access_page.render()
 
 elif module == "coverage":
     coverage_page.render()
