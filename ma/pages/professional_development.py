@@ -8,6 +8,7 @@ from ma.professional_development import (
     load_framework, policy_data_quality,
 )
 from ma.ui import page_header, section_title, tile_html
+from ma.portfolio import PORTFOLIO_SCHEMA_VERSION, validate_portfolio
 
 
 @st.cache_data(show_spinner=False)
@@ -228,6 +229,7 @@ def render():
 
     section_title("5", "Portfolio export", "Export the evidence register and integrated plan for review, interview preparation or a development conversation.")
     portfolio = {
+        "schema_version": PORTFOLIO_SCHEMA_VERSION,
         "framework_source": "ISPOR HEOR Competencies Framework 2026",
         "framework_source_url": "https://www.ispor.org/heor-resources/heor-competencies-framework",
         "disclaimer": "Workbench operationalisation for learning and self-development; not an ISPOR certification or an independently validated credential.",
@@ -242,27 +244,24 @@ def render():
         try:
             restored = json.loads(uploaded.getvalue().decode("utf-8"))
             known_ids = {item.id for item in framework}
-            incoming = restored.get("competencies", {})
-            if not isinstance(incoming, dict):
-                raise ValueError("Portfolio competencies must be a JSON object.")
-            st.session_state["professional_assessments"] = {
-                key: value for key, value in incoming.items()
-                if key in known_ids and isinstance(value, dict)
-            }
-            restored_targets = restored.get("development_targets", {})
-            if isinstance(restored_targets, dict):
-                st.session_state["pd_development_targets"] = {
-                    key: value for key, value in restored_targets.items()
-                    if key in known_ids and isinstance(value, dict)
-                }
-                if st.session_state["pd_development_targets"]:
-                    st.session_state["pd_development_roadmap"] = build_development_roadmap(
-                        framework, st.session_state["pd_development_targets"]
-                    )
-            restored_plan = restored.get("integrated_evidence_plan")
-            if isinstance(restored_plan, dict):
-                st.session_state["pd_current_plan"] = restored_plan
-            st.success("Portfolio restored. Review the imported evidence before relying on it.")
+            validation = validate_portfolio(restored, known_ids)
+            if not validation["valid"]:
+                raise ValueError("Portfolio validation failed: " + " | ".join(validation["errors"]))
+            safe = validation["data"]
+            # Mutate session state only after the entire file has passed validation.
+            st.session_state["professional_assessments"] = safe["competencies"]
+            st.session_state["pd_development_targets"] = safe["development_targets"]
+            if safe["development_targets"]:
+                st.session_state["pd_development_roadmap"] = build_development_roadmap(
+                    framework, safe["development_targets"]
+                )
+            else:
+                st.session_state.pop("pd_development_roadmap", None)
+            if safe["integrated_evidence_plan"] is not None:
+                st.session_state["pd_current_plan"] = safe["integrated_evidence_plan"]
+            else:
+                st.session_state.pop("pd_current_plan", None)
+            st.success("Portfolio restored after schema and competency validation. Review imported evidence before relying on it.")
             st.rerun()
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             st.error(f"Could not import portfolio: {exc}")
