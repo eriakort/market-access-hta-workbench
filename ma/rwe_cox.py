@@ -38,11 +38,21 @@ class PHDiagnostic:
 
 
 @dataclass(frozen=True)
+class CoxFunctionalFormDiagnostic:
+    covariate: str
+    likelihood_ratio_statistic: float
+    degrees_of_freedom: int
+    p_value: float
+    possible_nonlinearity: bool
+
+
+@dataclass(frozen=True)
 class CoxResult:
     n: int
     events: int
     coefficients: tuple[CoxCoefficient, ...]
     diagnostics: tuple[PHDiagnostic, ...]
+    functional_form_diagnostics: tuple[CoxFunctionalFormDiagnostic, ...]
     converged: bool
     iterations: int
     warnings: tuple[str, ...]
@@ -135,6 +145,59 @@ def _likelihood(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
 
 
 
+
+def _maximise_partial_likelihood(times: np.ndarray, events: np.ndarray, x: np.ndarray,
+                                 max_iterations: int = 100) -> tuple[float, np.ndarray]:
+    """Fit a Cox partial-likelihood design and return maximised log likelihood."""
+    beta = np.zeros(x.shape[1])
+    converged = False
+    for _ in range(max_iterations):
+        _, gradient, information = _likelihood(beta, times, events, x)
+        try:
+            step = np.linalg.solve(information, gradient)
+        except np.linalg.LinAlgError as exc:
+            raise ValueError("Functional-form sensitivity model has a singular information matrix.") from exc
+        if not np.all(np.isfinite(step)):
+            raise ValueError("Functional-form sensitivity model produced a non-finite Newton step.")
+        old_ll = _likelihood(beta, times, events, x)[0]
+        scale = 1.0
+        candidate = beta.copy()
+        while scale > 1e-7:
+            candidate = beta + scale * step
+            if _likelihood(candidate, times, events, x)[0] >= old_ll - 1e-10:
+                break
+            scale *= 0.5
+        beta = candidate
+        if np.max(np.abs(scale * step)) < 1e-7:
+            converged = True
+            break
+    if not converged:
+        raise ValueError("Functional-form sensitivity model did not converge.")
+    loglik = _likelihood(beta, times, events, x)[0]
+    return float(loglik), beta
+
+
+def _functional_form_diagnostics(times: np.ndarray, events: np.ndarray,
+                                 x: np.ndarray, linear_loglik: float
+                                 ) -> tuple[CoxFunctionalFormDiagnostic, ...]:
+    """Compare linear terms with one-quadratic-term alternatives for continuous covariates."""
+    diagnostics = []
+    for index, name in ((1, "Age per 10 years"), (3, "HbA1c"), (5, "Visits per 5")):
+        expanded = np.column_stack((x, np.square(x[:, index])))
+        alternative_loglik, _ = _maximise_partial_likelihood(times, events, expanded)
+        statistic = max(0.0, 2.0 * (alternative_loglik - linear_loglik))
+        # For one added quadratic term, chi-square(1) survival is erfc(sqrt(stat/2)).
+        p_value = float(erfc(sqrt(statistic / 2.0)))
+        diagnostics.append(CoxFunctionalFormDiagnostic(
+            covariate=name,
+            likelihood_ratio_statistic=float(statistic),
+            degrees_of_freedom=1,
+            p_value=p_value,
+            possible_nonlinearity=bool(p_value < 0.05),
+        ))
+    return tuple(diagnostics)
+
+
 def _robust_covariance(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
                        x: np.ndarray, information: np.ndarray) -> np.ndarray:
     """Patient-level sandwich covariance using Efron-consistent score residuals."""
@@ -210,7 +273,10 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
             break
     if not converged:
         raise ValueError("Cox model did not converge; inspect sparse covariate patterns and proportional-hazards assumptions.")
-    _, _, information = _likelihood(beta, times, events, x)
+    linear_loglik, _, information = _likelihood(beta, times, events, x)
+    functional_form_diagnostics = _functional_form_diagnostics(
+        times, events, x, linear_loglik
+    )
     try:
         covariance = np.linalg.inv(information)
     except np.linalg.LinAlgError as exc:
@@ -263,14 +329,17 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         "Hazard ratios are conditional associations from an observational cohort; residual and unmeasured confounding remain possible.",
         "Model-based Wald intervals rely on the Cox model, independent censoring conditional on included covariates, and adequate functional form.",
         "The proportional-hazards screen is an exploratory Schoenfeld-residual time-trend approximation; inspect plots and prespecify formal diagnostics before inference.",
+        "Continuous-covariate functional-form checks compare each linear term with a one-degree-of-freedom quadratic alternative using a partial-likelihood ratio test; they are screening diagnostics, not spline modelling or proof of correct functional form.",
         "The patient-level sandwich variance uses Efron-consistent score residuals and an uncorrected large-sample normal approximation; it does not add cluster-robust inference for repeated records or resolve small-sample limitations.",
         "No time-varying covariates, treatment switching, competing-risk estimand, or external validation is implemented.",
         "The cohort is synthetic and illustrative, not clinical evidence.",
     ]
     if any(d.possible_violation for d in diagnostics):
         warnings.append("At least one residual-time trend screen is flagged (p<0.05); investigate proportional-hazards violations and consider time-varying effects.")
+    if any(d.possible_nonlinearity for d in functional_form_diagnostics):
+        warnings.append("At least one continuous-covariate quadratic sensitivity test is flagged (p<0.05); inspect functional form and consider prespecified splines or clinically justified transformations.")
     return CoxResult(len(rows), event_count, tuple(coefficients), tuple(diagnostics),
-                     converged, iterations, tuple(warnings))
+                     functional_form_diagnostics, converged, iterations, tuple(warnings))
 
 
 def bootstrap_cox(

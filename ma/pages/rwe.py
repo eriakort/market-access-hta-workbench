@@ -553,6 +553,19 @@ def render(go_to=None):
             "Screen p-value": item.p_value,
             "Flag": "Investigate" if item.possible_violation else "No flag",
         } for item in cox.diagnostics], use_container_width=True, hide_index=True)
+        st.markdown("**Continuous-covariate functional-form sensitivity**")
+        st.caption(
+            "Each continuous term (age, HbA1c, visits) is compared with a model that adds one "
+            "quadratic term. The likelihood-ratio screen tests whether that added term improves "
+            "partial likelihood; it does not replace spline plots or clinical judgement."
+        )
+        st.dataframe([{
+            "Covariate": item.covariate,
+            "LR statistic": item.likelihood_ratio_statistic,
+            "Degrees of freedom": item.degrees_of_freedom,
+            "Quadratic-term p-value": item.p_value,
+            "Screen": "Investigate" if item.possible_nonlinearity else "No flag",
+        } for item in cox.functional_form_diagnostics], use_container_width=True, hide_index=True)
         st.caption(
             "A patient-level bootstrap is available on demand. It resamples patients and refits "
             "the adjusted Cox model; the percentile interval is reported on the hazard-ratio scale."
