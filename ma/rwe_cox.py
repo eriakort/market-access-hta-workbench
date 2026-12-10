@@ -44,8 +44,6 @@ class CoxResult:
 
 
 _COVARIATES = ("Treatment", "Age per 10 years", "Female", "HbA1c", "Prior CVD", "Visits per 5")
-_NAMES = ("treatment", "age_10y", "female", "hba1c", "prior_cvd", "visits_5")
-
 
 def _rows(cohort: list[Patient]) -> list[tuple[float, int, np.ndarray]]:
     rows = []
@@ -64,7 +62,7 @@ def _rows(cohort: list[Patient]) -> list[tuple[float, int, np.ndarray]]:
             continue
         censor_day = min(float(ADMIN_END), float(p.end_day), index + YEAR)
         if p.gap:
-            gap_start, gap_end = p.gap
+            gap_start, _ = p.gap
             if gap_start <= index < gap_end:
                 continue
             if gap_start > index:
