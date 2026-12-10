@@ -7,8 +7,8 @@ URL belongs to an official organisation.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
-from urllib.parse import urlparse
+from datetime import date
+from urllib.parse import urlsplit
 
 import pandas as pd
 
@@ -22,16 +22,29 @@ PRIMARY_DOMAINS = {
     "service-public.gouv.fr", "who.int",
 }
 STALE_AFTER_DAYS = 180
+VALID_VERIFICATION = {"yes", "partial", "no"}
+
+
+def _parsed_https_url(value: str):
+    url = str(value or "").strip()
+    if not url or any(char.isspace() for char in url):
+        return None
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme.lower() != "https" or not parsed.hostname
+                or parsed.username is not None or parsed.password is not None):
+            return None
+        _ = parsed.port
+        return parsed
+    except ValueError:
+        return None
 
 
 def source_tier(url: str) -> str:
-    """Classify a URL as primary, secondary or unclassified by publisher domain."""
-    value = str(url or "").strip()
-    if not value:
-        return "missing"
-    parsed = urlparse(value)
-    if parsed.scheme != "https" or not parsed.hostname:
-        return "unclassified"
+    """Classify a well-formed HTTPS URL by publisher domain."""
+    parsed = _parsed_https_url(url)
+    if parsed is None:
+        return "missing" if not str(url or "").strip() else "unclassified"
     host = parsed.hostname.lower().removeprefix("www.")
     return "primary" if any(host == d or host.endswith("." + d) for d in PRIMARY_DOMAINS) else "secondary"
 
@@ -49,12 +62,13 @@ def assess_record(record, today: date | None = None) -> dict:
     if raw_date:
         try:
             checked = date.fromisoformat(raw_date)
+            date_error = checked.isoformat() != raw_date or checked > today
             age_days = (today - checked).days
-            date_error = age_days < 0
         except ValueError:
             date_error = True
 
-    if not url or not title or not raw_date or date_error or tier == "unclassified":
+    if (not url or not title or not raw_date or date_error or tier in {"missing", "unclassified"}
+            or verified not in VALID_VERIFICATION):
         status = "Missing or invalid provenance"
     elif age_days is not None and age_days > STALE_AFTER_DAYS:
         status = "Stale — recheck"
@@ -64,16 +78,15 @@ def assess_record(record, today: date | None = None) -> dict:
         status = "Partially verified — check claim scope"
     elif tier == "secondary":
         status = "Secondary source — corroborate"
-    elif tier == "primary":
-        status = "Primary source listed — verify claim scope"
     else:
-        status = "Unclassified source — review"
+        status = "Primary source listed — verify claim scope"
 
     return {
         "source_tier": tier,
         "age_days": age_days,
         "status": status,
-        "metadata_complete": bool(url and title and raw_date and not date_error),
+        "metadata_complete": bool(url and title and raw_date and not date_error
+                                  and verified in VALID_VERIFICATION),
         "claim_verified": False,
     }
 
@@ -96,18 +109,21 @@ def audit_policy_sources(markets: pd.DataFrame, thresholds: pd.DataFrame,
                 "record_type": kind,
                 "record": str(record.get(key_col, "")),
                 "claim": str(record.get(claim_col, "")),
+                "source_title": str(record.get("source_title", "")),
                 "source_tier": result["source_tier"],
                 "last_verified": str(record.get("last_verified", "")),
                 "age_days": result["age_days"],
                 "review_status": result["status"],
+                "metadata_complete": result["metadata_complete"],
                 "claim_verified": False,
                 "source_url": str(record.get("source_url", "")),
+                "classification": str(record.get("benchmark_type", "")),
             })
     return pd.DataFrame(rows)
 
 
 def review_summary(queue: pd.DataFrame) -> dict[str, int]:
-    """Counts for the policy-quality dashboard."""
+    """Counts for the policy-quality dashboard; claim verification remains manual."""
     if queue.empty:
         return {"records": 0, "primary": 0, "secondary": 0, "unverified": 0, "stale": 0}
     statuses = queue["review_status"]
@@ -115,6 +131,6 @@ def review_summary(queue: pd.DataFrame) -> dict[str, int]:
         "records": int(len(queue)),
         "primary": int((queue["source_tier"] == "primary").sum()),
         "secondary": int((queue["source_tier"] == "secondary").sum()),
-        "unverified": int(statuses.str.contains("Not verified|Missing|Unclassified", regex=True).sum()),
+        "unverified": int((statuses != "Primary source listed — verify claim scope").sum()),
         "stale": int(statuses.str.startswith("Stale").sum()),
     }
