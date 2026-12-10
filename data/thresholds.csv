@@ -1,10 +1,10 @@
-market,low,high,currency,note,source_url,last_verified,verified
-US,100000,150000,USD,ICER value benchmark (not binding),,,no
-England (NICE),25000,35000,GBP,TA programme from April 2026 (was £20–30k); not HST,https://www.nice.org.uk/news/articles/changes-to-nice-s-cost-effectiveness-thresholds-take-effect,2026-12-08,yes
-Scotland (SMC),25000,35000,GBP,No published SMC threshold; NICE range used as a teaching proxy,,,no
-Canada (CDA),50000,100000,CAD,Implicit ~50k often cited; not formal,,,no
-France (HAS/CEPS),,,EUR,No fixed QALY threshold; negotiation,,2026-12-08,yes
-Germany (G-BA),,,EUR,"Added benefit, then negotiated price",,2026-12-08,yes
-Italy (AIFA),,,EUR,Negotiation + innovation status,,2026-12-08,yes
-Spain (CIPM),,,EUR,No formal threshold; budget + value,,2026-12-08,yes
-Ireland (NCPE),20000,45000,EUR,Reference points used by NCPE; decision multi-criteria,,,no
+market,low,high,currency,note,benchmark_type,source_title,source_url,last_verified,verified
+US,100000,150000,USD,ICER value benchmark (not binding),illustrative_nonbinding,ICER value assessment benchmark — not a statutory or payer threshold,,,no
+England (NICE),25000,35000,GBP,TA programme from April 2026 (was £20–30k); not HST,official_threshold_range,NICE: changes to cost-effectiveness thresholds take effect,https://www.nice.org.uk/news/articles/changes-to-nice-s-cost-effectiveness-thresholds-take-effect,2026-12-08,yes
+Scotland (SMC),25000,35000,GBP,No published SMC threshold; NICE range used only as a teaching proxy,teaching_proxy,NICE: changes to cost-effectiveness thresholds take effect,https://www.nice.org.uk/news/articles/changes-to-nice-s-cost-effectiveness-thresholds-take-effect,2026-12-08,partial
+Canada (CDA),50000,100000,CAD,Implicit ~50k often cited; not formal,informal_nonbinding_reference,No formal national QALY threshold; indicative reference only,,,no
+France (HAS/CEPS),,,EUR,No fixed QALY threshold; negotiation,no_fixed_threshold,No fixed national QALY threshold — decision framework is not a numeric threshold,,,no
+Germany (G-BA),,,EUR,"Added benefit, then negotiated price",no_fixed_threshold,No fixed national QALY threshold — AMNOG added-benefit assessment and negotiation,,,no
+Italy (AIFA),,,EUR,Negotiation + innovation status,no_fixed_threshold,No fixed national QALY threshold — negotiation and innovation assessment,,,no
+Spain (CIPM),,,EUR,No formal threshold; budget + value,no_fixed_threshold,No formal national QALY threshold — budget and therapeutic value assessment,,,no
+Ireland (NCPE),20000,45000,EUR,Reference points used by NCPE; decision multi-criteria,reference_points,NCPE reference points — not a single binding decision threshold,,,no
