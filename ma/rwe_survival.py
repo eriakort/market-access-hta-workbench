@@ -61,7 +61,11 @@ def _patient_rows(cohort: list[Patient]) -> list[tuple[int, float, int]]:
             continue
         if patient.event_day is not None and patient.event_day < index:
             continue
+        if patient.competing_event_day is not None and patient.competing_event_day <= index:
+            continue
         censor_day = min(float(ADMIN_END), float(patient.end_day), index + YEAR)
+        if patient.competing_event_day is not None:
+            censor_day = min(censor_day, float(patient.competing_event_day))
         if patient.gap:
             gap_start, gap_end = patient.gap
             if gap_start <= index < gap_end:
@@ -73,6 +77,8 @@ def _patient_rows(cohort: list[Patient]) -> list[tuple[int, float, int]]:
         event = int(
             patient.event_day is not None
             and index <= patient.event_day <= censor_day
+            and (patient.competing_event_day is None
+                 or patient.event_day < patient.competing_event_day)
         )
         observed_day = float(patient.event_day) if event else censor_day
         duration = observed_day - index
@@ -154,7 +160,7 @@ def analyse_survival(cohort: list[Patient] | None = None) -> SurvivalResult:
         "These are unadjusted Kaplan–Meier estimates; treatment groups are not exchangeable and confounding by indication remains.",
         "The log-rank test is an unadjusted global comparison and does not estimate a causal treatment effect.",
         "Independent, non-informative censoring within each arm is required; the synthetic cohort deliberately violates simple assumptions through health-related disenrolment.",
-        "This is a fixed one-year, all-cause event analysis without competing-risk methods, time-varying treatment, or covariate-adjusted survival modelling.",
+        "MACE is analysed as a cause-specific event; non-MACE death is censored at its occurrence. These Kaplan–Meier estimates are not the real-world cumulative incidence in the presence of competing death.",
         "The cohort is synthetic and illustrative, not clinical evidence.",
     )
     return SurvivalResult(
