@@ -61,6 +61,39 @@ def test_channel_mix_must_sum_to_one():
         gtn.channel_net(1000, {"Commercial": 0.5}, 0.3, 0, 0.3, 0.5, 0.3, 0, 0.02)
 
 
+@pytest.mark.parametrize("wac", [0, -1, float("inf"), float("nan")])
+def test_channel_net_rejects_nonpositive_or_nonfinite_wac(wac):
+    with pytest.raises(ValueError, match="WAC"):
+        gtn.channel_net(wac, {"Commercial": 1.0}, 0.3, 0.05, 0.3, 0.5, 0.3, 0.0, 0.02)
+
+
+@pytest.mark.parametrize("rate", [-0.01, 1.01, float("inf"), float("nan")])
+def test_channel_net_rejects_invalid_deduction_rates(rate):
+    with pytest.raises(ValueError):
+        gtn.channel_net(1000, {"Commercial": 1.0}, rate, 0.05, 0.3, 0.5, 0.3, 0.0, 0.02)
+
+
+@pytest.mark.parametrize("mix", [
+    {"Commercial": -0.1, "Cash / other": 1.1},
+    {"Commercial": float("nan), "Cash / other": 1.0},
+    {"Unknown channel": 1.0},
+    {},
+])
+def test_channel_net_rejects_invalid_channel_mix(mix):
+    with pytest.raises(ValueError):
+        gtn.channel_net(1000, mix, 0.3, 0.05, 0.3, 0.5, 0.3, 0.0, 0.02)
+
+
+def test_full_channel_waterfall_reconciles_to_weighted_net_price():
+    mix = {"Commercial": 0.35, "Medicare Part D": 0.30, "Medicaid": 0.15,
+           "340B": 0.10, "Cash / other": 0.10}
+    _, net, waterfall = gtn.channel_net(18000, mix, 0.35, 0.04, 0.25, 0.4,
+                                        0.3, 0.05, 0.03)
+    assert sum(waterfall.values()) == pytest.approx(18000 - net)
+    assert 0 < net < 18000
+
+
+
 # ---------- Indirect comparison ----------
 def test_bucher_by_hand():
     r, lo, hi, p = itc.bucher(0.70, (0.55, 0.89), 0.85, (0.70, 1.03))
