@@ -50,12 +50,23 @@ class Competency:
     verified: str
 
 
+EVIDENCE_TYPES = (
+    "Report / analysis", "Model / code", "Presentation / briefing",
+    "Protocol / study design", "Decision log / workplan", "Other work product",
+)
+RUBRIC_MINIMUM = 3.25
+
+
 @dataclass(frozen=True)
 class Assessment:
     exposure: bool = False
     demonstration: str = ""
     mastery_evidence: str = ""
-    rubric: tuple[int, int, int, int] = (0, 0, 0, 0)
+    rubric: tuple[int, int, int, int, int] = (0, 0, 0, 0, 0)
+    evidence_type: str = ""
+    evidence_reference: str = ""
+    evidence_date: str = ""
+    reviewer_role: str = ""
 
 
 def load_framework(path: str | Path | None = None) -> tuple[Competency, ...]:
@@ -100,12 +111,31 @@ def load_framework(path: str | Path | None = None) -> tuple[Competency, ...]:
     return tuple(rows)
 
 
-def assessment_state(item: Assessment) -> str:
+def _valid_mastery_evidence(item: Assessment, as_of: date | None = None) -> bool:
+    """Require a traceable artefact, date, evidence type and a complete passing rubric."""
+    as_of = as_of or date.today()
+    if len(item.mastery_evidence.strip()) < 80:
+        return False
+    if item.evidence_type not in EVIDENCE_TYPES or len(item.evidence_reference.strip()) < 8:
+        return False
+    try:
+        evidence_date = date.fromisoformat(item.evidence_date)
+    except (TypeError, ValueError):
+        return False
+    if evidence_date > as_of:
+        return False
+    if len(item.rubric) != len(MASTERY_RUBRIC):
+        return False
+    # bool is an int subclass in Python; reject it explicitly as a rubric score.
+    if any(type(score) is not int or not 1 <= score <= 4 for score in item.rubric):
+        return False
+    return min(item.rubric) >= 3 and sum(item.rubric) / len(MASTERY_RUBRIC) >= RUBRIC_MINIMUM
+
+
+def assessment_state(item: Assessment, as_of: date | None = None) -> str:
     """Progression is evidence-gated; module visits do not affect the state."""
-    if item.mastery_evidence.strip() and len(item.mastery_evidence.strip()) >= 80:
-        if len(item.rubric) == 5 and all(isinstance(score, int) and 1 <= score <= 4 for score in item.rubric):
-            if min(item.rubric) >= 3 and sum(item.rubric) / 5 >= 3.25:
-                return "mastery"
+    if _valid_mastery_evidence(item, as_of=as_of):
+        return "mastery"
     if len(item.demonstration.strip()) >= 40:
         return "demonstrated"
     if item.exposure:
@@ -113,18 +143,75 @@ def assessment_state(item: Assessment) -> str:
     return "not_started"
 
 
+def audit_assessments(
+    framework: tuple[Competency, ...],
+    assessments: dict[str, Assessment],
+    as_of: date | None = None,
+) -> list[dict]:
+    """Return actionable traceability findings without upgrading a self-assessment."""
+    as_of = as_of or date.today()
+    findings = []
+    for competency in framework:
+        item = assessments.get(competency.id, Assessment())
+        if not item.mastery_evidence.strip() and not any(item.rubric):
+            continue
+        issues = []
+        if len(item.mastery_evidence.strip()) < 80:
+            issues.append("mastery defence must contain at least 80 characters")
+        if item.evidence_type not in EVIDENCE_TYPES:
+            issues.append("select a recognised evidence type")
+        if len(item.evidence_reference.strip()) < 8:
+            issues.append("add a traceable artefact reference (at least 8 characters)")
+        try:
+            evidence_date = date.fromisoformat(item.evidence_date)
+            if evidence_date > as_of:
+                issues.append("evidence date cannot be in the future")
+        except (TypeError, ValueError):
+            issues.append("evidence date must use YYYY-MM-DD")
+        if len(item.rubric) != len(MASTERY_RUBRIC):
+            issues.append("all five rubric dimensions must be scored")
+        elif any(type(score) is not int or not 1 <= score <= 4 for score in item.rubric):
+            issues.append("rubric scores must each be integers from 1 to 4")
+        elif min(item.rubric) < 3 or sum(item.rubric) / len(MASTERY_RUBRIC) < RUBRIC_MINIMUM:
+            issues.append("rubric must score at least 3 in every dimension and average 3.25")
+        if issues:
+            findings.append({"competency_id": competency.id, "competency": competency.statement,
+                             "issues": issues})
+    return findings
+
+
 def assess_all(framework: tuple[Competency, ...], assessments: dict[str, Assessment]) -> dict:
-    counts = {state: 0 for state in ("not_started", "exposed", "demonstrated", "mastery")}
+    """Summarise evidence states using competency importance weights, not raw counts."""
+    states = ("not_started", "exposed", "demonstrated", "mastery")
+    counts = {state: 0 for state in states}
     by_domain = {}
+    total_weight = 0
+    earned_weight = 0
     for competency in framework:
         state = assessment_state(assessments.get(competency.id, Assessment()))
         counts[state] += 1
-        by_domain.setdefault(competency.domain, {key: 0 for key in counts})[state] += 1
-    total = len(framework) or 1
-    # A weighted progress indicator, explicitly not a certification or hiring score.
-    earned = counts["exposed"] + 2 * counts["demonstrated"] + 3 * counts["mastery"]
-    score = round(100 * earned / (3 * total))
-    return {"counts": counts, "by_domain": by_domain, "progress_score": score, "total": len(framework)}
+        domain = by_domain.setdefault(competency.domain, {
+            **{key: 0 for key in states}, "earned_weight": 0, "total_weight": 0,
+        })
+        domain[state] += 1
+        weight = competency.weight
+        total_weight += weight
+        domain["total_weight"] += weight
+        state_points = states.index(state)
+        earned_weight += weight * state_points
+        domain["earned_weight"] += weight * state_points
+    denominator = 3 * total_weight
+    score = round(100 * earned_weight / denominator) if denominator else 0
+    for domain in by_domain.values():
+        domain["progress_score"] = (
+            round(100 * domain["earned_weight"] / (3 * domain["total_weight"]))
+            if domain["total_weight"] else 0
+        )
+    return {
+        "counts": counts, "by_domain": by_domain, "progress_score": score,
+        "total": len(framework), "total_weight": total_weight,
+        "earned_weight": earned_weight,
+    }
 
 
 def policy_data_quality(path: str | Path | None = None, as_of: date | None = None) -> list[dict]:

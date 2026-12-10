@@ -32,9 +32,11 @@ def test_demonstration_requires_substantive_evidence():
 
 def test_mastery_requires_evidence_and_all_rubric_dimensions():
     evidence = "I defended the model structure, validated the assumptions, quantified uncertainty and explained why the recommendation remains appropriate under alternative scenarios."
-    assert assessment_state(Assessment(mastery_evidence=evidence, rubric=(4, 4, 4, 4, 4))) == "mastery"
-    assert assessment_state(Assessment(demonstration="I independently built and checked the model, documented the assumptions and explained the decision implications to the project team.", mastery_evidence=evidence, rubric=(4, 4, 2, 4, 4))) == "demonstrated"
-    assert assessment_state(Assessment(mastery_evidence=evidence, rubric=(4, 4, 4, 4, 4), demonstration="")) == "mastery"
+    trace = dict(evidence_type="Report / analysis", evidence_reference="Dossier v2, section 4", evidence_date="2026-12-01")
+    assert assessment_state(Assessment(mastery_evidence=evidence, rubric=(4, 4, 4, 4, 4), **trace)) == "mastery"
+    assert assessment_state(Assessment(mastery_evidence=evidence, rubric=(4, 4, 4, 4, 4))) == "not_started"
+    assert assessment_state(Assessment(demonstration="I independently built and checked the model, documented the assumptions and explained the decision implications to the project team.", mastery_evidence=evidence, rubric=(4, 4, 2, 4, 4), **trace)) == "demonstrated"
+    assert assessment_state(Assessment(mastery_evidence=evidence, rubric=(4, 4, 4, 4, 4), demonstration="", **trace)) == "mastery"
 
 
 def test_progress_is_not_a_credential_score():
@@ -77,3 +79,52 @@ def test_policy_data_quality_flags_missing_provenance():
     assert {"thresholds", "hta_markets", "jca_facts", "policy_quiz"} <= datasets
     jca = next(row for row in findings if row["dataset"] == "jca_facts")
     assert "verification status not recorded" in jca["issues"]
+
+
+
+def test_mastery_rejects_future_or_malformed_evidence_dates():
+    from ma.professional_development import Assessment, assessment_state
+    evidence = "I defended the model structure, validated the assumptions, quantified uncertainty and explained why the recommendation remains appropriate under alternative scenarios."
+    common = dict(
+        mastery_evidence=evidence, rubric=(4, 4, 4, 4, 4),
+        evidence_type="Model / code", evidence_reference="Model v3, validation tab",
+    )
+    assert assessment_state(Assessment(**common, evidence_date="not-a-date"), as_of=date(2026, 12, 10)) == "not_started"
+    assert assessment_state(Assessment(**common, evidence_date="2026-12-11"), as_of=date(2026, 12, 10)) == "not_started"
+
+
+def test_mastery_rejects_boolean_and_incomplete_rubric_scores():
+    from ma.professional_development import Assessment, assessment_state
+    evidence = "I defended the model structure, validated the assumptions, quantified uncertainty and explained why the recommendation remains appropriate under alternative scenarios."
+    common = dict(
+        mastery_evidence=evidence, evidence_type="Report / analysis",
+        evidence_reference="Report v1, section 3", evidence_date="2026-12-01",
+    )
+    assert assessment_state(Assessment(**common, rubric=(4, 4, 4, 4))) == "not_started"
+    assert assessment_state(Assessment(**common, rubric=(4, 4, True, 4, 4))) == "not_started"
+
+
+def test_weighted_progress_respects_competency_importance():
+    from dataclasses import replace
+    rows = load_framework()
+    high = next(row for row in rows if row.weight == 3)
+    low = next(row for row in rows if row.weight == 1)
+    high_only = assess_all(rows, {high.id: Assessment(exposure=True)})
+    low_only = assess_all(rows, {low.id: Assessment(exposure=True)})
+    assert high_only["progress_score"] > low_only["progress_score"]
+    assert high_only["by_domain"][high.domain]["progress_score"] > 0
+
+
+def test_assessment_audit_identifies_incomplete_mastery_claims():
+    from ma.professional_development import Assessment, audit_assessments
+    rows = load_framework()
+    item = rows[0]
+    findings = audit_assessments(rows, {
+        item.id: Assessment(
+            mastery_evidence="A" * 90, rubric=(4, 4, 4, 4, 4),
+            evidence_type="", evidence_reference="", evidence_date="",
+        )
+    }, as_of=date(2026, 12, 10))
+    assert len(findings) == 1
+    assert "select a recognised evidence type" in findings[0]["issues"]
+    assert "add a traceable artefact reference (at least 8 characters)" in findings[0]["issues"]

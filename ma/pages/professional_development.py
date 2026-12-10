@@ -3,8 +3,8 @@ import json
 import streamlit as st
 
 from ma.professional_development import (
-    FRAMEWORK_DOMAINS, LEVELS, MASTERY_RUBRIC, Assessment, assess_all,
-    assessment_state, build_evidence_plan, load_framework, policy_data_quality,
+    EVIDENCE_TYPES, FRAMEWORK_DOMAINS, LEVELS, MASTERY_RUBRIC, Assessment, assess_all,
+    assessment_state, audit_assessments, build_evidence_plan, load_framework, policy_data_quality,
 )
 from ma.ui import page_header, section_title, tile_html
 
@@ -31,23 +31,36 @@ def render():
                 exposure=bool(saved.get("exposure", False)),
                 demonstration=str(saved.get("demonstration", "")),
                 mastery_evidence=str(saved.get("mastery_evidence", "")),
-                rubric=tuple(saved.get("rubric", (0, 0, 0, 0))),
+                rubric=tuple(saved.get("rubric", (0, 0, 0, 0, 0))),
+                evidence_type=str(saved.get("evidence_type", "")),
+                evidence_reference=str(saved.get("evidence_reference", "")),
+                evidence_date=str(saved.get("evidence_date", "")),
+                reviewer_role=str(saved.get("reviewer_role", "")),
             )
         except (TypeError, ValueError):
             assessments[item.id] = Assessment()
     summary = assess_all(framework, assessments)
     counts = summary["counts"]
+    assessment_findings = audit_assessments(framework, assessments)
     cols = st.columns(4)
     cols[0].markdown(tile_html("Framework", str(summary["total"]), "competencies across 13 domains"), unsafe_allow_html=True)
     cols[1].markdown(tile_html("Exposed", str(counts["exposed"]), "studied, not yet demonstrated"), unsafe_allow_html=True)
     cols[2].markdown(tile_html("Demonstrated", str(counts["demonstrated"]), "practical evidence recorded"), unsafe_allow_html=True)
     cols[3].markdown(tile_html("Mastery", str(counts["mastery"]), "evidence plus rubric defence"), unsafe_allow_html=True)
-    st.progress(summary["progress_score"], text=f"Evidence progress: {summary['progress_score']}% — a learning indicator, not a certification score")
+    st.progress(summary["progress_score"], text=f"Importance-weighted evidence progress: {summary['progress_score']}% — a learning indicator, not a certification score")
+    if assessment_findings:
+        st.warning(f"{len(assessment_findings)} mastery record(s) need evidence or rubric completion before they can count as mastery.")
+        with st.expander("Review mastery evidence findings"):
+            for finding in assessment_findings:
+                st.markdown(f"**{finding['competency_id']} · {finding['competency']}**")
+                for issue in finding["issues"]:
+                    st.write(f"- {issue}")
     st.info("A competency is only 'demonstrated' when you record a concrete work product or practical example. 'Mastery' additionally requires a substantial defence narrative and a passing rubric across all five criteria.")
     st.dataframe([{
         "Domain": domain_name, "Exposed": values["exposed"],
         "Demonstrated": values["demonstrated"], "Mastery": values["mastery"],
         "Not started": values["not_started"],
+        "Weighted progress": f"{values['progress_score']}%",
     } for domain_name, values in summary["by_domain"].items()],
         hide_index=True, use_container_width=True)
 
@@ -63,16 +76,42 @@ def render():
             exposure = st.checkbox("I have studied or encountered this capability", value=current.exposure, key=f"pd_exp_{item.id}")
             demonstration = st.text_area("Practical demonstration (minimum 40 characters)", value=current.demonstration, key=f"pd_demo_{item.id}", height=90)
             mastery_evidence = st.text_area("Mastery defence (minimum 80 characters)", value=current.mastery_evidence, key=f"pd_master_{item.id}", height=110)
+            evidence_type = st.selectbox(
+                "Work-product evidence type", [""] + list(EVIDENCE_TYPES),
+                index=([""] + list(EVIDENCE_TYPES)).index(current.evidence_type)
+                if current.evidence_type in EVIDENCE_TYPES else 0,
+                key=f"pd_evidence_type_{item.id}",
+            )
+            evidence_reference = st.text_input(
+                "Traceable artefact reference (file name, version, section or internal ID)",
+                value=current.evidence_reference, key=f"pd_evidence_ref_{item.id}",
+            )
+            evidence_date = st.text_input(
+                "Evidence date (YYYY-MM-DD)", value=current.evidence_date,
+                key=f"pd_evidence_date_{item.id}",
+            )
+            reviewer_role = st.text_input(
+                "Reviewer / audience role (optional)", value=current.reviewer_role,
+                key=f"pd_reviewer_{item.id}",
+            )
             rubric_cols = st.columns(4)
             rubric = []
             for idx, (label, description) in enumerate(MASTERY_RUBRIC[:4]):
                 rubric.append(rubric_cols[idx].selectbox(label, [0, 1, 2, 3, 4], index=(current.rubric[idx] if current.rubric[idx] in range(5) else 0), key=f"pd_rub_{item.id}_{idx}", help=f"{description} 0 = not assessed; 1 = weak; 2 = developing; 3 = competent; 4 = expert"))
             final_rubric = rubric + [st.selectbox(MASTERY_RUBRIC[4][0], [0, 1, 2, 3, 4], index=(current.rubric[4] if len(current.rubric) > 4 and current.rubric[4] in range(5) else 0), key=f"pd_rub_{item.id}_4", help=MASTERY_RUBRIC[4][1] + " 0 = not assessed; 1 = weak; 2 = developing; 3 = competent; 4 = expert")]
-            st.caption(f"Current evidence status: **{assessment_state(Assessment(exposure, demonstration, mastery_evidence, tuple(final_rubric)))}**")
+            draft = Assessment(
+                exposure=exposure, demonstration=demonstration,
+                mastery_evidence=mastery_evidence, rubric=tuple(final_rubric),
+                evidence_type=evidence_type, evidence_reference=evidence_reference,
+                evidence_date=evidence_date, reviewer_role=reviewer_role,
+            )
+            st.caption(f"Current evidence status: **{assessment_state(draft)}**")
             if st.button("Save evidence", key=f"pd_save_{item.id}", type="primary"):
                 progress[item.id] = {
                     "exposure": exposure, "demonstration": demonstration,
                     "mastery_evidence": mastery_evidence, "rubric": final_rubric,
+                    "evidence_type": evidence_type, "evidence_reference": evidence_reference,
+                    "evidence_date": evidence_date, "reviewer_role": reviewer_role,
                 }
                 st.success("Evidence saved in this session. Export your portfolio to retain it.")
                 st.rerun()
