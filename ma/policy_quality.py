@@ -60,6 +60,8 @@ def assess_record(record, today: date | None = None) -> dict:
         status = "Stale — recheck"
     elif verified == "no":
         status = "Not verified"
+    elif verified == "partial":
+        status = "Partially verified — check claim scope"
     elif tier == "secondary":
         status = "Secondary source — corroborate"
     elif tier == "primary":
