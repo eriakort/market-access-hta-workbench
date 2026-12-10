@@ -299,6 +299,11 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
     except np.linalg.LinAlgError as exc:
         raise ValueError("Cox model variance could not be estimated because information is singular.") from exc
     robust_covariance = _robust_covariance(beta, times, events, x, information)
+    robust_se = np.sqrt(np.maximum(np.diag(robust_covariance), 0.0))
+    se = np.sqrt(np.maximum(np.diag(covariance), 0.0))
+    if (not np.all(np.isfinite(se)) or np.any(se <= 0)
+            or not np.all(np.isfinite(robust_se)) or np.any(robust_se <= 0)):
+        raise ValueError("Cox model produced invalid standard errors.")
     score_residuals = _score_residuals(beta, times, events, x)
     dfbeta = score_residuals @ covariance
     influence_threshold = 2.0 / sqrt(len(rows))
@@ -311,11 +316,6 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         )
         for i, name in enumerate(_COVARIATES)
     )
-    robust_se = np.sqrt(np.maximum(np.diag(robust_covariance), 0.0))
-    se = np.sqrt(np.maximum(np.diag(covariance), 0.0))
-    if (not np.all(np.isfinite(se)) or np.any(se <= 0)
-            or not np.all(np.isfinite(robust_se)) or np.any(robust_se <= 0)):
-        raise ValueError("Cox model produced invalid standard errors.")
     coefficients = []
     for i, name in enumerate(_COVARIATES):
         z = beta[i] / se[i]
