@@ -3,7 +3,7 @@ from datetime import date
 
 from ma.professional_development import (
     FRAMEWORK_DOMAINS, Assessment, assess_all, assessment_state,
-    build_evidence_plan, load_framework, policy_data_quality,
+    build_development_roadmap, build_evidence_plan, load_framework, policy_data_quality,
 )
 
 
@@ -128,3 +128,53 @@ def test_assessment_audit_identifies_incomplete_mastery_claims():
     assert len(findings) == 1
     assert "select a recognised evidence type" in findings[0]["issues"]
     assert "add a traceable artefact reference (at least 8 characters)" in findings[0]["issues"]
+
+
+
+def test_development_roadmap_prioritises_weighted_proficiency_gaps():
+    rows = load_framework()
+    high = next(row for row in rows if row.weight == 3)
+    low = next(row for row in rows if row.weight == 1)
+    roadmap = build_development_roadmap(rows, {
+        high.id: {"current_level": 1, "target_level": 3},
+        low.id: {"current_level": 1, "target_level": 3},
+    })
+    assert roadmap["summary"]["gaps_identified"] == 2
+    assert roadmap["items"][0]["competency_id"] == high.id
+    assert roadmap["items"][0]["priority_score"] == 6
+    assert roadmap["items"][0]["priority"] == "Critical"
+    assert roadmap["items"][0]["learning_steps"] == list(high.levels[1:3])
+    assert roadmap["items"][0]["evidence_milestone"] == high.evidence_example
+
+
+def test_development_roadmap_omits_competencies_at_or_above_target():
+    rows = load_framework()
+    item = rows[0]
+    roadmap = build_development_roadmap(rows, {
+        item.id: {"current_level": 3, "target_level": 3}
+    })
+    assert roadmap["summary"]["gaps_identified"] == 0
+    assert roadmap["items"] == []
+
+
+def test_development_roadmap_rejects_invalid_or_unknown_levels():
+    import pytest
+    rows = load_framework()
+    item = rows[0]
+    with pytest.raises(ValueError, match="current level"):
+        build_development_roadmap(rows, {item.id: {"current_level": 0, "target_level": 3}})
+    with pytest.raises(ValueError, match="target level"):
+        build_development_roadmap(rows, {item.id: {"current_level": 1, "target_level": 5}})
+    with pytest.raises(ValueError, match="Unknown competency ids"):
+        build_development_roadmap(rows, {"UNKNOWN": {"current_level": 1, "target_level": 3}})
+
+
+def test_development_roadmap_uses_only_framework_mapped_modules():
+    rows = load_framework()
+    roadmap = build_development_roadmap(rows, {
+        item.id: {"current_level": 1, "target_level": 4} for item in rows
+    })
+    assert len(roadmap["items"]) == len(rows)
+    assert all(row["suggested_module"] == next(item.module for item in rows if item.id == row["competency_id"])
+               for row in roadmap["items"])
+    assert "self-assessed" in roadmap["guardrail"]
