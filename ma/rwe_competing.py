@@ -7,6 +7,10 @@ unadjusted and descriptive, using a common one-year new-user horizon.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
+import random
+
+import numpy as np
 
 from ma.rwe import ADMIN_END, YEAR, Patient, make_cohort
 
@@ -43,6 +47,17 @@ class CompetingRiskResult:
     competing_cif_difference_365: float
     followup_days: float
     warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CIFBootstrapResult:
+    estimate: float
+    standard_error: float
+    ci_lower: float
+    ci_upper: float
+    requested_replicates: int
+    successful_replicates: int
+    failed_replicates: int
 
 
 def _patient_rows(cohort: list[Patient]) -> list[tuple[int, float, int]]:
@@ -134,11 +149,50 @@ def analyse_competing_risks(cohort: list[Patient] | None = None) -> CompetingRis
         "Aalen–Johansen estimates account for the competing event in the cumulative-incidence function; treating death as ordinary censoring would generally overstate the event probability.",
         "These are unadjusted descriptive estimates. Confounding by indication and informative loss of coverage remain; no causal treatment effect is identified.",
         "The synthetic death process is illustrative. Competing-event definitions and ascertainment must be prespecified and clinically validated in real studies.",
-        "No covariate adjustment, confidence intervals, cause-specific regression, Fine–Gray regression, or external validation is implemented.",
+        "No covariate adjustment, cause-specific regression, Fine–Gray regression, or external validation is implemented. The bootstrap interval is unadjusted and does not address confounding.",
     )
     return CompetingRiskResult(
         treated, comparator,
         100.0 * (treated.cif_365 - comparator.cif_365),
         100.0 * (treated.competing_cif_365 - comparator.competing_cif_365),
         YEAR, warnings,
+    )
+
+
+def bootstrap_competing_risks(
+    cohort: list[Patient],
+    n_bootstrap: int = 100,
+    seed: int = 20261212,
+) -> CIFBootstrapResult:
+    """Patient-level percentile bootstrap for the unadjusted one-year MACE CIF difference (pp)."""
+    if n_bootstrap < 20:
+        raise ValueError("n_bootstrap must be at least 20.")
+    if len(cohort) < 20:
+        raise ValueError("At least 20 patients are required for bootstrap inference.")
+    estimate = analyse_competing_risks(cohort).cif_difference_365
+    rng = random.Random(seed)
+    values: list[float] = []
+    for _ in range(n_bootstrap):
+        sample = [cohort[rng.randrange(len(cohort))] for _ in cohort]
+        try:
+            value = float(analyse_competing_risks(sample).cif_difference_365)
+            if math.isfinite(value):
+                values.append(value)
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError):
+            continue
+    minimum = max(20, math.ceil(0.8 * n_bootstrap))
+    if len(values) < minimum:
+        raise ValueError(
+            f"Only {len(values)} of {n_bootstrap} bootstrap replicates were estimable; "
+            f"at least {minimum} are required. Review arm sizes and event support."
+        )
+    draws = np.asarray(values, dtype=float)
+    return CIFBootstrapResult(
+        estimate=estimate,
+        standard_error=float(np.std(draws, ddof=1)),
+        ci_lower=float(np.quantile(draws, 0.025)),
+        ci_upper=float(np.quantile(draws, 0.975)),
+        requested_replicates=n_bootstrap,
+        successful_replicates=len(values),
+        failed_replicates=n_bootstrap - len(values),
     )
