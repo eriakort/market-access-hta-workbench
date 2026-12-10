@@ -23,6 +23,10 @@ class CoxCoefficient:
     ci_upper: float
     standard_error: float
     p_value: float
+    robust_standard_error: float
+    robust_ci_lower: float
+    robust_ci_upper: float
+    robust_p_value: float
 
 
 @dataclass(frozen=True)
@@ -130,6 +134,44 @@ def _likelihood(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
     return loglik, gradient, information
 
 
+
+def _robust_covariance(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
+                       x: np.ndarray, information: np.ndarray) -> np.ndarray:
+    """Patient-level sandwich covariance using Efron-consistent score residuals."""
+    eta = np.clip(x @ beta, -40.0, 40.0)
+    risk = np.exp(eta)
+    scores = np.zeros_like(x)
+    for time in np.unique(times[events == 1]):
+        event_mask = (times == time) & (events == 1)
+        risk_mask = times >= time
+        d = int(event_mask.sum())
+        scores[event_mask] += x[event_mask]
+        s0 = float(risk[risk_mask].sum())
+        e0 = float(risk[event_mask].sum())
+        s1 = (risk[risk_mask, None] * x[risk_mask]).sum(axis=0)
+        e1 = (risk[event_mask, None] * x[event_mask]).sum(axis=0)
+        for tied_event_index in range(d):
+            fraction = tied_event_index / d
+            denominator = s0 - fraction * e0
+            mean = (s1 - fraction * e1) / denominator
+            adjusted_risk = risk[risk_mask] * (
+                1.0 - fraction * event_mask[risk_mask].astype(float)
+            )
+            scores[risk_mask] -= (
+                adjusted_risk[:, None] * (x[risk_mask] - mean) / denominator
+            )
+    try:
+        bread = np.linalg.inv(information)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("Robust Cox variance could not be estimated because information is singular.") from exc
+    meat = scores.T @ scores
+    covariance = bread @ meat @ bread
+    covariance = (covariance + covariance.T) / 2.0
+    if not np.all(np.isfinite(covariance)):
+        raise ValueError("Robust Cox variance produced non-finite values.")
+    return covariance
+
+
 def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) -> CoxResult:
     """Fit an adjusted Cox model; raises ValueError for unsupported/unstable fits."""
     rows = _rows(cohort if cohort is not None else make_cohort())
@@ -173,8 +215,11 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         covariance = np.linalg.inv(information)
     except np.linalg.LinAlgError as exc:
         raise ValueError("Cox model variance could not be estimated because information is singular.") from exc
+    robust_covariance = _robust_covariance(beta, times, events, x, information)
+    robust_se = np.sqrt(np.maximum(np.diag(robust_covariance), 0.0))
     se = np.sqrt(np.maximum(np.diag(covariance), 0.0))
-    if not np.all(np.isfinite(se)) or np.any(se <= 0):
+    if (not np.all(np.isfinite(se)) or np.any(se <= 0)
+            or not np.all(np.isfinite(robust_se)) or np.any(robust_se <= 0)):
         raise ValueError("Cox model produced invalid standard errors.")
     coefficients = []
     for i, name in enumerate(_COVARIATES):
@@ -185,6 +230,10 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
             ci_lower=exp(float(np.clip(beta[i] - 1.96 * se[i], -40, 40))),
             ci_upper=exp(float(np.clip(beta[i] + 1.96 * se[i], -40, 40))),
             standard_error=float(se[i]), p_value=float(p),
+            robust_standard_error=float(robust_se[i]),
+            robust_ci_lower=exp(float(np.clip(beta[i] - 1.96 * robust_se[i], -40, 40))),
+            robust_ci_upper=exp(float(np.clip(beta[i] + 1.96 * robust_se[i], -40, 40))),
+            robust_p_value=float(erfc(abs(beta[i] / robust_se[i]) / sqrt(2.0))),
         ))
 
     # Event-time Schoenfeld residual trend screen (Pearson correlation with log time).
@@ -214,7 +263,8 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         "Hazard ratios are conditional associations from an observational cohort; residual and unmeasured confounding remain possible.",
         "Model-based Wald intervals rely on the Cox model, independent censoring conditional on included covariates, and adequate functional form.",
         "The proportional-hazards screen is an exploratory Schoenfeld-residual time-trend approximation; inspect plots and prespecify formal diagnostics before inference.",
-        "No time-varying covariates, treatment switching, competing-risk estimand, robust sandwich variance, or external validation is implemented.",
+        "The patient-level sandwich variance uses Efron-consistent score residuals and an uncorrected large-sample normal approximation; it does not add cluster-robust inference for repeated records or resolve small-sample limitations.",
+        "No time-varying covariates, treatment switching, competing-risk estimand, or external validation is implemented.",
         "The cohort is synthetic and illustrative, not clinical evidence.",
     ]
     if any(d.possible_violation for d in diagnostics):
