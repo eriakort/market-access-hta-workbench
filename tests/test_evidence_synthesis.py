@@ -33,7 +33,7 @@ def test_prisma_reconciles_all_stages():
     es.PrismaCounts(-1, 0, 0, 0, 0, 0),
     es.PrismaCounts(10, 0, 11, 0, 0, 0),
     es.PrismaCounts(10, 0, 0, 11, 0, 0),
-    es.PrismaCounts(10, 0, 0, 0, 1, 0),
+    es.PrismaCounts(10, 0, 0, 0, 11, 0),
     es.PrismaCounts(10, 0, 0, 0, 0, 11),
 ])
 def test_prisma_rejects_impossible_counts(counts):
