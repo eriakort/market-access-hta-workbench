@@ -522,13 +522,14 @@ from ma.pages import negotiation as negotiation_page
 from ma.pages import country_access as country_access_page
 from ma.pages import psa as psa_page
 from ma.pages import jca_planner as jca_planner_page
+from ma.pages import evidence_synthesis as evidence_synthesis_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
     ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "submission", "country_access", "bim",
                  "forecast", "erp", "launch"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
-    ("Europe", ["jca", "jca_planner", "itc"]),
+    ("Europe", ["jca", "jca_planner", "itc", "synthesis"]),
     ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency", "professional_development", "kpi", "dossier_workflow"]),
 ]
 MODULE_LABELS = {
@@ -561,6 +562,7 @@ MODULE_LABELS = {
     "negotiation": "Negotiation simulator",
     "jca": "EU JCA & PICO scoping",
     "jca_planner": "PICO evidence planner",
+    "synthesis": "Evidence synthesis lab",
     "artefacts": "Dossier builder",
     "dossier_workflow": "Evidence-to-submission workflow",
     "objections": "Payer objections",
@@ -765,6 +767,9 @@ elif module == "itc":
 
 elif module == "jca_planner":
     jca_planner_page.render()
+
+elif module == "synthesis":
+    evidence_synthesis_page.render()
 
 elif module == "payergame":
     payer_game_page.render()
