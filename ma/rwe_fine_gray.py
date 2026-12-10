@@ -29,6 +29,14 @@ class FineGrayCoefficient:
 
 
 @dataclass(frozen=True)
+class FineGrayInfluenceDiagnostic:
+    covariate: str
+    maximum_absolute_dfbeta: float
+    flagged_records: int
+    screening_threshold: float
+
+
+@dataclass(frozen=True)
 class FineGrayResult:
     n: int
     mace_events: int
@@ -45,6 +53,7 @@ class FineGrayResult:
     information_condition_number: float
     treatment_mace_events: int
     comparator_mace_events: int
+    influence_diagnostics: tuple[FineGrayInfluenceDiagnostic, ...]
     warnings: tuple[str, ...]
 
 @dataclass(frozen=True)
@@ -168,6 +177,73 @@ def _likelihood(beta: np.ndarray, times: np.ndarray, status: np.ndarray,
     return loglik, gradient, information
 
 
+def _score_residuals(
+    beta: np.ndarray,
+    times: np.ndarray,
+    status: np.ndarray,
+    x: np.ndarray,
+    censor_times: list[float],
+    censor_g: dict[float, float],
+) -> np.ndarray:
+    """Approximate patient-level score residuals for the weighted Breslow fit.
+
+    The row contributions sum to the fitted partial-likelihood score. Competing
+    events remain in later risk sets with the same estimated IPCW as the fit.
+    These are influence-screening contributions, not a fully robust variance
+    estimator; uncertainty in the censoring model is not propagated here.
+    """
+    eta = np.clip(x @ beta, -35.0, 35.0)
+    risk_score = np.exp(eta)
+    scores = np.zeros_like(x, dtype=float)
+    for time in np.unique(times[status == 1]):
+        events = (times == time) & (status == 1)
+        competing_before = (status == 2) & (times < time)
+        risk_mask = (times >= time) | competing_before
+        weights = np.ones(len(times), dtype=float)
+        g_time = _g_at(float(time), censor_times, censor_g)
+        for index in np.flatnonzero(competing_before):
+            weights[index] = min(
+                1.0, g_time / _g_at(float(times[index]), censor_times, censor_g)
+            )
+        weighted_risk = weights[risk_mask] * risk_score[risk_mask]
+        s0 = float(weighted_risk.sum())
+        if not np.isfinite(s0) or s0 <= 0:
+            raise ValueError("Fine–Gray influence risk set is numerically unstable.")
+        event_count = int(events.sum())
+        scores[events] += x[events]
+        scores[risk_mask] -= (
+            event_count
+            * (weighted_risk / s0)[:, None]
+            * x[risk_mask]
+        )
+    return scores
+
+
+def _influence_diagnostics(
+    beta: np.ndarray,
+    covariance: np.ndarray,
+    standard_errors: np.ndarray,
+    times: np.ndarray,
+    status: np.ndarray,
+    x: np.ndarray,
+    censor_times: list[float],
+    censor_g: dict[float, float],
+) -> tuple[FineGrayInfluenceDiagnostic, ...]:
+    """Screen approximate coefficient DFBETAs using 2/sqrt(n) as a flag."""
+    score = _score_residuals(beta, times, status, x, censor_times, censor_g)
+    dfbeta = score @ covariance
+    threshold = 2.0 / sqrt(len(times))
+    return tuple(
+        FineGrayInfluenceDiagnostic(
+            covariate=name,
+            maximum_absolute_dfbeta=float(np.max(np.abs(dfbeta[:, index] / standard_errors[index]))),
+            flagged_records=int(np.sum(np.abs(dfbeta[:, index] / standard_errors[index]) > threshold)),
+            screening_threshold=float(threshold),
+        )
+        for index, name in enumerate(_COVARIATES)
+    )
+
+
 def analyse_fine_gray(cohort: list[Patient] | None = None,
                       max_iterations: int = 100) -> FineGrayResult:
     """Fit adjusted Fine–Gray regression for one-year MACE cumulative incidence."""
@@ -232,6 +308,9 @@ def analyse_fine_gray(cohort: list[Patient] | None = None,
             exp(float(np.clip(beta[i] + 1.96 * se[i], -35, 35))),
             float(se[i]), float(erfc(abs(z) / sqrt(2.0))),
         ))
+    influence_diagnostics = _influence_diagnostics(
+        beta, covariance, se, times, status, x, censor_times, censor_g
+    )
     treatment = coefficients[0]
     events_per_parameter = mace / x.shape[1]
     treatment_mace_events = int(np.sum((status == 1) & (x[:, 0] == 1)))
@@ -251,12 +330,16 @@ def analyse_fine_gray(cohort: list[Patient] | None = None,
         warnings.append(
             "The observed information matrix is poorly conditioned; inspect collinearity, sparse covariate patterns, and model stability."
         )
+    if any(item.flagged_records for item in influence_diagnostics):
+        warnings.append(
+            "One or more Fine–Gray coefficients have patient records exceeding the approximate 2/sqrt(n) DFBETA screening threshold; inspect influence and data quality without automatic exclusion."
+        )
     return FineGrayResult(
         len(rows), mace, deaths, censored, tuple(coefficients),
         treatment.subdistribution_hazard_ratio, treatment.ci_lower,
         treatment.ci_upper, treatment.p_value, converged, iterations,
         float(events_per_parameter), information_condition_number,
-        treatment_mace_events, comparator_mace_events, tuple(warnings),
+        treatment_mace_events, comparator_mace_events, influence_diagnostics, tuple(warnings),
     )
 
 
