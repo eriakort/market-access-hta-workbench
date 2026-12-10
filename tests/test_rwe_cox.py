@@ -94,3 +94,16 @@ def test_cox_robust_sandwich_outputs_are_reproducible_and_distinct_from_model_ba
                     / coefficient.robust_standard_error) / (2 ** 0.5)
             ), rel=1e-5
         )
+
+
+def test_cox_reports_quadratic_functional_form_sensitivity_for_continuous_covariates():
+    result = analyse_cox(make_cohort())
+    diagnostics = result.functional_form_diagnostics
+    assert [item.covariate for item in diagnostics] == [
+        "Age per 10 years", "HbA1c", "Visits per 5"
+    ]
+    assert all(item.degrees_of_freedom == 1 for item in diagnostics)
+    assert all(item.likelihood_ratio_statistic >= 0 for item in diagnostics)
+    assert all(0 <= item.p_value <= 1 for item in diagnostics)
+    assert all(item.possible_nonlinearity == (item.p_value < 0.05) for item in diagnostics)
+
