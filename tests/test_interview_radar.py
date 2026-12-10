@@ -152,6 +152,17 @@ def test_mission_notes_survive_navigation():
     assert at.text_area[0].value == "My corridor is £1,900–2,100"
     assert not at.exception
 
+
+def test_case_bank_covers_us_payer_launch_archetype():
+    by_id = {case["id"]: case for case in CASES}
+    case = by_id["us-oncology-payer-launch"]
+    assert set(case["paths"]) == {"Pharma", "Consultancy", "Payer / HTA"}
+    assert {"gtn", "pricing", "bim", "mea"} <= set(case["modules"])
+    assert "channel-specific" in " ".join(case["data"])
+    assert all(case[field] for field in ("brief", "data", "outline", "pitfalls"))
+    assert any("double-count" in item.lower() for item in case["pitfalls"])
+
+
 def test_case_bank_covers_rare_disease_and_oncology_atmp_archetypes():
     by_id = {case["id"]: case for case in CASES}
     assert {"rare-disease-orphan", "oncology-atmp-jca"} <= set(by_id)
