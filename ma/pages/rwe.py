@@ -8,6 +8,7 @@ from ma.rwe_ipcw import analyse_ipcw
 from ma.rwe_bootstrap import bootstrap_aipw, bootstrap_ipcw
 from ma.rwe_heterogeneity import analyse_subgroup_heterogeneity
 from ma.rwe_interactions import analyse_aipw_interactions
+from ma.rwe_survival import analyse_survival
 from ma.rwe import (
     ADJUSTERS,
     COMPARATORS,
@@ -366,6 +367,44 @@ def render(go_to=None):
         )
     except ValueError as exc:
         st.error(f"Interaction analysis could not be estimated: {exc}")
+
+    section_title("13", "Time-to-event analysis: Kaplan–Meier and log-rank",
+                  "Move beyond a binary one-year endpoint. Estimate unadjusted survival curves, one-year event risk, restricted mean survival time (RMST), and a global log-rank comparison.")
+    try:
+        survival = analyse_survival(cohort)
+        s1, s2, s3, s4 = st.columns(4)
+        s1.markdown(tile_html("Treated 1-year event risk", f"{survival.treated.risk_365 * 100:.1f}%",
+                              f"{survival.treated.events:,} events / {survival.treated.n:,} patients"), unsafe_allow_html=True)
+        s2.markdown(tile_html("Comparator 1-year event risk", f"{survival.comparator.risk_365 * 100:.1f}%",
+                              f"{survival.comparator.events:,} events / {survival.comparator.n:,} patients"), unsafe_allow_html=True)
+        s3.markdown(tile_html("RMST difference", f"{survival.rmst_difference_days:+.1f} days",
+                              "treated minus comparator"), unsafe_allow_html=True)
+        s4.markdown(tile_html("Log-rank p-value", f"{survival.logrank_p_value:.4f}",
+                              f"χ²(1) = {survival.logrank_chi_square:.2f}"), unsafe_allow_html=True)
+        curve_times = sorted({0.0, 365.0} | {point.day for point in survival.treated.curve}
+                             | {point.day for point in survival.comparator.curve})
+        def _survival_at(curve, day):
+            value = 1.0
+            for point in curve:
+                if point.day > day:
+                    break
+                value = point.survival
+            return value * 100.0
+        curve_data = [{
+            "Day": day,
+            "Treated survival (%)": _survival_at(survival.treated.curve, day),
+            "Active comparator survival (%)": _survival_at(survival.comparator.curve, day),
+        } for day in curve_times]
+        st.line_chart(curve_data, x="Day", y=["Treated survival (%)", "Active comparator survival (%)"])
+        st.caption(
+            f"One-year survival difference (treated minus comparator): "
+            f"{survival.survival_difference_365:+.2f} percentage points. "
+            f"One-year risk difference: {survival.risk_difference_365:+.2f} percentage points."
+        )
+        for warning in survival.warnings:
+            st.warning(warning)
+    except ValueError as exc:
+        st.error(f"Time-to-event analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
