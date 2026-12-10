@@ -24,6 +24,11 @@ def test_cox_model_is_reproducible_and_returns_adjusted_hazard_ratios():
     assert 0 < treatment.robust_ci_lower <= treatment.robust_ci_upper
     assert 0 <= treatment.robust_p_value <= 1
     assert all(item.robust_standard_error > 0 for item in first.coefficients)
+    assert len(first.influence_diagnostics) == 6
+    assert all(item.maximum_absolute_dfbeta >= 0 for item in first.influence_diagnostics)
+    assert all(item.flagged_records >= 0 for item in first.influence_diagnostics)
+    assert all(item.screening_threshold == pytest.approx(2 / first.n ** 0.5)
+               for item in first.influence_diagnostics)
 
 
 def test_cox_model_reports_proportional_hazards_screen_and_limitations():
@@ -119,3 +124,13 @@ def test_cox_reports_quadratic_functional_form_sensitivity_for_continuous_covari
     assert all(0 <= item.p_value <= 1 for item in diagnostics)
     assert all(item.possible_nonlinearity == (item.p_value < 0.05) for item in diagnostics)
 
+
+
+
+def test_cox_influence_diagnostics_are_deterministic_and_warn_when_flagged():
+    result = analyse_cox(make_cohort())
+    assert result.influence_diagnostics == analyse_cox(make_cohort()).influence_diagnostics
+    assert all(__import__("math").isfinite(item.maximum_absolute_dfbeta)
+               for item in result.influence_diagnostics)
+    if any(item.flagged_records for item in result.influence_diagnostics):
+        assert any("DFBETA" in warning for warning in result.warnings)

@@ -575,6 +575,20 @@ def render(go_to=None):
                 "time-varying effects. Ties are averaged; use formal scaled-residual methods "
                 "and prespecified time interactions for confirmatory assessment."
             )
+        st.markdown("**Patient-level coefficient influence screen**")
+        st.dataframe([{
+            "Covariate": item.covariate,
+            "Maximum |DFBETA|": item.maximum_absolute_dfbeta,
+            "Records above screen": item.flagged_records,
+            "Screening threshold": item.screening_threshold,
+        } for item in cox.influence_diagnostics], use_container_width=True, hide_index=True)
+        st.caption(
+            "DFBETA approximates the standardised coefficient change associated with deleting "
+            "one patient, using the fitted information matrix and patient-level score residuals. "
+            "The 2/sqrt(n) threshold is a heuristic screen, not a deletion rule. Review source "
+            "records, coding and model specification; retain observations unless a defensible "
+            "data-quality or protocol reason supports correction or exclusion."
+        )
         st.markdown("**Continuous-covariate functional-form sensitivity**")
         st.caption(
             "Each continuous term (age, HbA1c, visits) is compared with a model that adds one "
