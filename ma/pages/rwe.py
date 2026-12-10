@@ -11,6 +11,7 @@ from ma.rwe_heterogeneity import analyse_subgroup_heterogeneity
 from ma.rwe_interactions import analyse_aipw_interactions
 from ma.rwe_survival import analyse_survival
 from ma.rwe_cox import analyse_cox
+from ma.rwe_competing import analyse_competing_risks
 from ma.rwe_protocol import (
     ASSIGNMENT_OPTIONS, TIME_ZERO_OPTIONS, CONTRAST_OPTIONS, ANALYSIS_OPTIONS,
     CONFOUNDING_OPTIONS, ADHERENCE_OPTIONS, COMPETING_OPTIONS, MISSING_OPTIONS,
@@ -525,6 +526,48 @@ def render(go_to=None):
             st.warning(warning)
     except ValueError as exc:
         st.error(f"Adjusted Cox analysis could not be estimated: {exc}")
+
+
+    section_title("16", "Competing risks: Aalen–Johansen cumulative incidence",
+                  "Estimate the one-year probability of MACE while treating non-MACE death as a competing event, not as ordinary censoring.")
+    try:
+        competing_risks = analyse_competing_risks(cohort)
+        left, right = st.columns(2)
+        left.markdown(tile_html("MACE cumulative incidence · treated",
+                                f"{100 * competing_risks.treated.cif_365:.1f}%",
+                                f"{competing_risks.treated.events:,} MACE events"), unsafe_allow_html=True)
+        right.markdown(tile_html("MACE cumulative incidence · comparator",
+                                 f"{100 * competing_risks.comparator.cif_365:.1f}%",
+                                 f"{competing_risks.comparator.events:,} MACE events"), unsafe_allow_html=True)
+        st.metric("Unadjusted one-year MACE CIF difference (treated − comparator)",
+                  f"{competing_risks.cif_difference_365:+.1f} percentage points")
+        st.dataframe([{
+            "Arm": arm.arm,
+            "Eligible N": arm.n,
+            "MACE events": arm.events,
+            "Competing deaths": arm.competing_events,
+            "Censored": arm.censored,
+            "MACE CIF": f"{100 * arm.cif_365:.1f}%",
+            "Death CIF": f"{100 * arm.competing_cif_365:.1f}%",
+        } for arm in (competing_risks.treated, competing_risks.comparator)],
+            use_container_width=True, hide_index=True)
+        curve_rows = []
+        for arm in (competing_risks.treated, competing_risks.comparator):
+            for point in arm.curve:
+                curve_rows.append({
+                    "Day": point.day,
+                    f"{arm.arm} · MACE CIF": 100 * point.cif_event,
+                    f"{arm.arm} · death CIF": 100 * point.cif_competing,
+                })
+        st.markdown("**Cumulative-incidence curves**")
+        st.line_chart(curve_rows, x="Day", y=[
+            "Treated · MACE CIF", "Active comparator · MACE CIF",
+            "Treated · death CIF", "Active comparator · death CIF",
+        ])
+        for warning in competing_risks.warnings:
+            st.warning(warning)
+    except ValueError as exc:
+        st.error(f"Competing-risk analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
