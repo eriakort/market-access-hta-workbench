@@ -63,3 +63,25 @@ def test_fine_gray_bootstrap_validates_replicate_count_and_cohort_size():
         bootstrap_fine_gray(make_cohort(), n_bootstrap=19)
     with pytest.raises(ValueError, match="At least 60"):
         bootstrap_fine_gray(make_cohort(10), n_bootstrap=20)
+
+
+
+def test_fine_gray_standardized_absolute_risks_are_valid_and_reproducible():
+    from ma.rwe_fine_gray import standardize_fine_gray_risks
+
+    cohort = make_cohort()
+    first = standardize_fine_gray_risks(cohort)
+    assert first == standardize_fine_gray_risks(cohort)
+    assert first.n >= 60
+    assert first.horizon_days == 365
+    assert 0.0 <= first.treated_risk <= 1.0
+    assert 0.0 <= first.comparator_risk <= 1.0
+    assert first.risk_difference == pytest.approx(first.treated_risk - first.comparator_risk)
+    assert first.baseline_cumulative_subdistribution_hazard >= 0.0
+
+
+def test_fine_gray_standardized_risks_reject_invalid_horizon():
+    from ma.rwe_fine_gray import standardize_fine_gray_risks
+
+    with pytest.raises(ValueError, match="positive"):
+        standardize_fine_gray_risks(make_cohort(), horizon_days=0)

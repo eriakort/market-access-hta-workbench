@@ -47,6 +47,16 @@ class FineGrayResult:
     comparator_mace_events: int
     warnings: tuple[str, ...]
 
+@dataclass(frozen=True)
+class FineGrayStandardizedResult:
+    n: int
+    horizon_days: int
+    treated_risk: float
+    comparator_risk: float
+    risk_difference: float
+    baseline_cumulative_subdistribution_hazard: float
+
+
 
 def _rows(cohort: list[Patient]) -> list[tuple[float, int, np.ndarray]]:
     """Return duration, status (0=censor, 1=MACE, 2=competing death), covariates."""
@@ -291,4 +301,50 @@ def bootstrap_fine_gray(
         requested_replicates=n_bootstrap,
         successful_replicates=len(log_estimates),
         failed_replicates=n_bootstrap - len(log_estimates),
+    )
+
+
+def standardize_fine_gray_risks(
+    cohort: list[Patient] | None = None,
+    horizon_days: int = YEAR,
+) -> FineGrayStandardizedResult:
+    """Estimate covariate-standardized absolute risks from the fitted Fine–Gray model."""
+    if horizon_days <= 0:
+        raise ValueError("horizon_days must be a positive integer.")
+    patients = cohort if cohort is not None else make_cohort()
+    fitted = analyse_fine_gray(patients)
+    rows = _rows(patients)
+    times = np.asarray([row[0] for row in rows], dtype=float)
+    status = np.asarray([row[1] for row in rows], dtype=int)
+    x = np.vstack([row[2] for row in rows])
+    beta = np.asarray([log(item.subdistribution_hazard_ratio) for item in fitted.coefficients])
+    censor_g = _censor_survival(times, status)
+    censor_times = sorted(censor_g)
+    cumulative_hazard = 0.0
+    for time in np.unique(times[(status == 1) & (times <= horizon_days)]):
+        competing_before = (status == 2) & (times < time)
+        risk_mask = (times >= time) | competing_before
+        weights = np.ones(len(times), dtype=float)
+        g_time = _g_at(float(time), censor_times, censor_g)
+        for index in np.flatnonzero(competing_before):
+            weights[index] = min(1.0, g_time / _g_at(float(times[index]), censor_times, censor_g))
+        risk_sum = float(np.sum(weights[risk_mask] * np.exp(np.clip(x[risk_mask] @ beta, -35.0, 35.0))))
+        event_count = int(np.sum((times == time) & (status == 1)))
+        if not np.isfinite(risk_sum) or risk_sum <= 0:
+            raise ValueError("Fine–Gray baseline hazard risk set is numerically unstable.")
+        cumulative_hazard += event_count / risk_sum
+    treated_x = x.copy()
+    comparator_x = x.copy()
+    treated_x[:, 0] = 1.0
+    comparator_x[:, 0] = 0.0
+    treated_lp = np.clip(treated_x @ beta, -35.0, 35.0)
+    comparator_lp = np.clip(comparator_x @ beta, -35.0, 35.0)
+    treated_risk = float(np.mean(1.0 - np.exp(-cumulative_hazard * np.exp(treated_lp))))
+    comparator_risk = float(np.mean(1.0 - np.exp(-cumulative_hazard * np.exp(comparator_lp))))
+    if not all(np.isfinite(v) and 0.0 <= v <= 1.0 for v in (treated_risk, comparator_risk)):
+        raise ValueError("Standardized Fine–Gray risks are outside the valid probability range.")
+    return FineGrayStandardizedResult(
+        n=len(rows), horizon_days=int(horizon_days), treated_risk=treated_risk,
+        comparator_risk=comparator_risk, risk_difference=treated_risk - comparator_risk,
+        baseline_cumulative_subdistribution_hazard=float(cumulative_hazard),
     )
