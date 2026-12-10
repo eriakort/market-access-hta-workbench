@@ -181,3 +181,20 @@ def test_cox_fixed_horizon_calibration_is_grouped_and_bounded():
     assert all(0 <= group.observed_km_net_risk <= 1 for group in groups)
     assert any("net risk" in warning and "competing deaths" in warning
                for warning in result.warnings)
+
+
+def test_schoenfeld_residuals_use_efron_average_for_tied_event_times():
+    import numpy as np
+    from ma.rwe_cox import _schoenfeld_residuals
+
+    times = np.array([1.0, 1.0, 2.0, 3.0])
+    events = np.array([1, 1, 0, 1])
+    x = np.array([[0.0], [2.0], [4.0], [6.0]])
+    residuals, log_times = _schoenfeld_residuals(
+        np.zeros(1), times, events, x
+    )
+
+    # Efron expected values at t=1 are 3 and 11/3; their average is 10/3.
+    assert residuals[0, 0] == pytest.approx(1.0 - 10.0 / 3.0)
+    assert log_times[0] == pytest.approx(__import__("math").log(2.0))
+    assert residuals[-1, 0] == pytest.approx(0.0)
