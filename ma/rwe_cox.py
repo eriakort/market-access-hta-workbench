@@ -282,6 +282,34 @@ def _robust_covariance(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
     return covariance
 
 
+def _schoenfeld_residuals(beta: np.ndarray, times: np.ndarray,
+                           events: np.ndarray, x: np.ndarray
+                           ) -> tuple[np.ndarray, np.ndarray]:
+    """Return event-time mean Schoenfeld residuals using Efron tie handling.
+
+    For tied failures, average expected covariates over Efron's fractional
+    risk sets to align the residual calculation with the fitted Cox model.
+    """
+    eta = np.clip(x @ beta, -40.0, 40.0)
+    risk = np.exp(eta)
+    residuals, log_times = [], []
+    for time in np.unique(times[events == 1]):
+        event_mask = (times == time) & (events == 1)
+        risk_mask = times >= time
+        d = int(event_mask.sum())
+        s0 = float(risk[risk_mask].sum())
+        s1 = (risk[risk_mask, None] * x[risk_mask]).sum(axis=0)
+        e0 = float(risk[event_mask].sum())
+        e1 = (risk[event_mask, None] * x[event_mask]).sum(axis=0)
+        expected = np.zeros(x.shape[1], dtype=float)
+        for tied_event_index in range(d):
+            fraction = tied_event_index / d
+            expected += ((s1 - fraction * e1) / (s0 - fraction * e0)) / d
+        residuals.append(x[event_mask].mean(axis=0) - expected)
+        log_times.append(log(float(time) + 1.0))
+    return np.vstack(residuals), np.asarray(log_times)
+
+
 def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) -> CoxResult:
     """Fit an adjusted Cox model; raises ValueError for unsupported/unstable fits."""
     rows = _rows(cohort if cohort is not None else make_cohort())
@@ -406,18 +434,9 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         ))
 
     # Event-time Schoenfeld residual trend screen (Pearson correlation with log time).
-    residuals, log_times = [], []
-    eta = np.clip(x @ beta, -40.0, 40.0)
-    risk = np.exp(eta)
-    for time in np.unique(times[events == 1]):
-        event_mask = (times == time) & (events == 1)
-        risk_mask = times >= time
-        weights = risk[risk_mask]
-        expected = (weights[:, None] * x[risk_mask]).sum(axis=0) / weights.sum()
-        residuals.append(x[event_mask].mean(axis=0) - expected)
-        log_times.append(log(float(time) + 1.0))
-    residual_matrix = np.vstack(residuals)
-    log_time_array = np.asarray(log_times)
+    residual_matrix, log_time_array = _schoenfeld_residuals(
+        beta, times, events, x
+    )
     diagnostics = []
     for i, name in enumerate(_COVARIATES):
         values = residual_matrix[:, i]

@@ -571,9 +571,9 @@ def render(go_to=None):
             )
             st.caption(
                 "Each point is the event-time mean Schoenfeld residual for a covariate, "
-                "plotted against log(time + 1). A systematic trend around zero can indicate "
-                "time-varying effects. Ties are averaged; use formal scaled-residual methods "
-                "and prespecified time interactions for confirmatory assessment."
+                "plotted against log(time + 1). Tied failures use the Efron-average expected "
+                "covariate. A systematic trend around zero can indicate time-varying effects; "
+                "this remains an unscaled exploratory screen, not a formal PH test."
             )
         st.markdown("**Patient-level coefficient influence screen**")
         st.dataframe([{
