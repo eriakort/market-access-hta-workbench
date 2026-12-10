@@ -73,6 +73,16 @@ class CoxCalibrationGroup:
 
 
 @dataclass(frozen=True)
+class CoxCalibrationSummary:
+    mean_predicted_net_risk: float
+    observed_km_net_risk: float
+    calibration_in_large_difference: float
+    calibration_slope: float
+    calibration_slope_ci_lower: float
+    calibration_slope_ci_upper: float
+
+
+@dataclass(frozen=True)
 class CoxResult:
     n: int
     events: int
@@ -82,6 +92,7 @@ class CoxResult:
     influence_diagnostics: tuple[CoxInfluenceDiagnostic, ...]
     residual_diagnostics: CoxResidualDiagnostic
     calibration: tuple[CoxCalibrationGroup, ...]
+    calibration_summary: CoxCalibrationSummary
     converged: bool
     iterations: int
     warnings: tuple[str, ...]
@@ -455,6 +466,37 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
             observed_km_net_risk=float(1.0 - group_survival),
         ))
 
+    # Overall one-year calibration-in-the-large and apparent calibration slope.
+    # The slope refits the Cox partial likelihood using the original linear predictor
+    # as its sole covariate; the baseline hazard remains unspecified.
+    overall_survival = 1.0
+    for event_time in np.unique(times[(events == 1) & (times <= horizon)]):
+        at_risk = int(np.sum(times >= event_time))
+        event_total = int(np.sum((times == event_time) & (events == 1)))
+        if at_risk:
+            overall_survival *= 1.0 - event_total / at_risk
+    observed_overall = float(1.0 - overall_survival)
+    predicted_overall = float(np.mean(predicted_risk))
+    recalibration_design = eta.reshape(-1, 1)
+    _, recalibration_beta = _maximise_partial_likelihood(times, events, recalibration_design)
+    _, _, recalibration_information = _likelihood(recalibration_beta, times, events, recalibration_design)
+    try:
+        recalibration_variance = float(np.linalg.inv(recalibration_information)[0, 0])
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("Cox calibration slope variance could not be estimated.") from exc
+    if not np.isfinite(recalibration_variance) or recalibration_variance <= 0:
+        raise ValueError("Cox calibration slope variance is invalid.")
+    calibration_slope = float(recalibration_beta[0])
+    calibration_slope_se = sqrt(recalibration_variance)
+    calibration_summary = CoxCalibrationSummary(
+        mean_predicted_net_risk=predicted_overall,
+        observed_km_net_risk=observed_overall,
+        calibration_in_large_difference=observed_overall - predicted_overall,
+        calibration_slope=calibration_slope,
+        calibration_slope_ci_lower=calibration_slope - 1.96 * calibration_slope_se,
+        calibration_slope_ci_upper=calibration_slope + 1.96 * calibration_slope_se,
+    )
+
     warnings = [
         "Hazard ratios are conditional associations from an observational cohort; residual and unmeasured confounding remain possible.",
         "Model-based Wald intervals rely on the Cox model, independent censoring conditional on included covariates, and adequate functional form.",
@@ -464,6 +506,7 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         "No time-varying covariates, treatment switching, competing-risk estimand, or external validation is implemented.",
         "Martingale residuals use a Breslow baseline-hazard estimate; deviance residuals and |2| screens are exploratory fit diagnostics, not formal goodness-of-fit tests.",
         "Fixed-horizon calibration compares predicted net risk with groupwise Kaplan-Meier net risk; competing deaths are censored, so this is not a real-world cumulative-incidence calibration assessment.",
+        "Calibration-in-the-large and calibration slope are apparent, in-sample diagnostics; the slope uses a Cox model with the original linear predictor as its sole covariate and is not optimism-corrected or externally validated.",
         "The cohort is synthetic and illustrative, not clinical evidence.",
     ]
     if any(d.possible_violation for d in diagnostics):
@@ -474,7 +517,8 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         warnings.append("At least one continuous-covariate quadratic sensitivity test is flagged (p<0.05); inspect functional form and consider prespecified splines or clinically justified transformations.")
     return CoxResult(len(rows), event_count, tuple(coefficients), tuple(diagnostics),
                      functional_form_diagnostics, influence_diagnostics,
-                     residual_diagnostics, tuple(calibration), converged, iterations, tuple(warnings))
+                     residual_diagnostics, tuple(calibration), calibration_summary,
+                     converged, iterations, tuple(warnings))
 
 
 def bootstrap_cox(
