@@ -32,6 +32,8 @@ def test_fine_gray_explains_estimand_and_limitations():
     assert any("not a risk ratio" in warning for warning in result.warnings)
     assert any("Aalen–Johansen" in warning for warning in result.warnings)
     assert any("synthetic cohort" in warning for warning in result.warnings)
+    assert result.treatment_mace_events > 0
+    assert result.comparator_mace_events > 0
 
 
 def test_fine_gray_rejects_small_cohort():

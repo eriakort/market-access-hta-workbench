@@ -41,6 +41,10 @@ class FineGrayResult:
     treatment_p_value: float
     converged: bool
     iterations: int
+    events_per_parameter: float
+    information_condition_number: float
+    treatment_mace_events: int
+    comparator_mace_events: int
     warnings: tuple[str, ...]
 
 
@@ -186,6 +190,7 @@ def analyse_fine_gray(cohort: list[Patient] | None = None,
         raise ValueError("Fine–Gray model did not converge; inspect sparse patterns and model specification.")
     _, _, information = _likelihood(beta, times, status, x, censor_times, censor_g)
     try:
+        information_condition_number = float(np.linalg.cond(information))
         covariance = np.linalg.inv(information)
     except np.linalg.LinAlgError as exc:
         raise ValueError("Fine–Gray model variance could not be estimated.") from exc
@@ -202,6 +207,9 @@ def analyse_fine_gray(cohort: list[Patient] | None = None,
             float(se[i]), float(erfc(abs(z) / sqrt(2.0))),
         ))
     treatment = coefficients[0]
+    events_per_parameter = mace / x.shape[1]
+    treatment_mace_events = int(np.sum((status == 1) & (x[:, 0] == 1)))
+    comparator_mace_events = int(np.sum((status == 1) & (x[:, 0] == 0)))
     warnings = [
         "The subdistribution hazard ratio describes the relative rate of accumulation of the event-of-interest CIF; it is not a risk ratio or a cause-specific hazard ratio.",
         "The model uses a Breslow partial likelihood with estimated censoring weights for competing-event subjects; ties, censoring-model uncertainty, and small-sample inference are simplified.",
@@ -209,11 +217,20 @@ def analyse_fine_gray(cohort: list[Patient] | None = None,
         "Fine–Gray regression does not replace reporting absolute cumulative incidence; interpret alongside the Aalen–Johansen curves.",
         "The synthetic cohort is illustrative, not clinical evidence; independent statistical validation is required before adapting this implementation to real data.",
     ]
+    if events_per_parameter < 10:
+        warnings.append(
+            f"Only {events_per_parameter:.1f} MACE events per fitted coefficient are available; estimates may be unstable. This is a screening heuristic, not a universal sample-size rule."
+        )
+    if not np.isfinite(information_condition_number) or information_condition_number > 1e8:
+        warnings.append(
+            "The observed information matrix is poorly conditioned; inspect collinearity, sparse covariate patterns, and model stability."
+        )
     return FineGrayResult(
         len(rows), mace, deaths, censored, tuple(coefficients),
         treatment.subdistribution_hazard_ratio, treatment.ci_lower,
         treatment.ci_upper, treatment.p_value, converged, iterations,
-        tuple(warnings),
+        float(events_per_parameter), information_condition_number,
+        treatment_mace_events, comparator_mace_events, tuple(warnings),
     )
 
 
