@@ -14,7 +14,7 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 - **Policy Radar** – A quiz and flashcards on current pricing and HTA policy (US, UK, Germany, France, EU). Questions live in `data/policy_quiz.csv`, each with its source and last-verified date.
 - **HTA Comparator** – Same clinical package mapped to 9 different payer systems (status, eligibility, thresholds, restrictions).
 - **Country Access Pathways** – Nine-market decision-chain explorer separating assessment, pricing, funding and implementation bodies, with market-specific evidence expectations, negotiation mechanics, execution steps, failure modes and a submission/launch readiness checklist. Training map with official starting sources; verify current product and jurisdiction decisions before use.
-- **Evidence-to-Submission Workflow** – Claim-level evidence register capturing population, comparator, outcome, effect, certainty and source provenance; stale/unverified/missing-field review queue; explicit methods, economic-model and country-pathway sign-off gates; exportable evidence and submission plan.
+- **Evidence-to-Submission Workflow** – Claim-level evidence register capturing population, comparator, outcome, effect, certainty and source provenance; duplicate-ID, malformed/insecure URL, invalid/future/stale date, missing-field and verification-status checks; blocking submission-readiness gate for unresolved findings; exportable dossier includes the open quality findings and outstanding sign-offs.
 - **Market Sizing & Forecast** – Patient-based funnel (prevalence → diagnosed → treated → eligible → share), uptake curve, price change, persistence and loss of exclusivity; a mental-maths check and a ±20% sensitivity chart showing which drivers matter.
 - **Pricing Rules Lab** – Apply four rules: US Medicare negotiation ceiling (eligibility timing; 75/65/40% of non-FAMP), Germany's AMNOG guardrails and confidential-price option, France's EU list-price guarantee by ASMR, and UK VPAG/statutory scheme payments. Each states what it simplifies.
 - **Price Threshold & ICER Calculator** – Compare an ICER against country benchmarks, apply NICE's severity modifier (×1.2 / ×1.7 from absolute or proportional QALY shortfall), and solve for the confidential discount and maximum net price that reach each threshold.
@@ -29,6 +29,12 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 - **Payer Negotiation Game** – A five-round game against a payer with a hidden threshold and budget; trade discount, population, budget cap and outcomes conditions; debrief against the best acceptable deal.
 - **Critique the Submission** – Two company submissions (obesity cost-effectiveness model, oncology partitioned survival model) with planted flaws and decoys; scored by impact.
 - **Payer Objection Simulator** – Rule-based practice for common HTA challenges.
+
+## Evidence and policy data controls
+
+Evidence records must use unique IDs, valid HTTPS source links, strict `YYYY-MM-DD` publication dates and an explicit verification status. Unresolved provenance findings block the submission-readiness gate; the export lists the findings rather than silently presenting the dossier as ready. This is a process-quality control, not scientific validation or confirmation that a cited source supports a claim.
+
+`data/thresholds.csv` classifies values as official threshold ranges, illustrative/non-binding benchmarks, informal references, teaching proxies, reference points or markets without a fixed numeric threshold. Runtime validation prevents a market marked as having no fixed threshold from carrying numeric bounds and prevents records marked fully verified without complete primary-source provenance. A primary-source link still requires claim-level expert review.
 
 ## Quick Start
 
