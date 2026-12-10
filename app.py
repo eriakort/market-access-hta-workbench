@@ -14,6 +14,7 @@ st.set_page_config(
 )
 
 # ---------- Design system (see ma/ui.py) ----------
+from ma import policy_quality  # noqa: E402
 from ma.pages import interview as interview_page, radar as radar_page  # noqa: E402
 from ma.pages import forecast as forecast_page, pricing as pricing_page  # noqa: E402
 from ma.pages import mea as mea_page, us_gtn as us_gtn_page, itc as itc_page  # noqa: E402
@@ -329,6 +330,7 @@ def load_policy_data(data_dir_str, mtimes_key):
     bad_cur = set(thr["currency"]) - set(CURRENCIES)
     if bad_cur:
         raise ValueError(f"thresholds.csv: unknown currencies {sorted(bad_cur)}")
+    policy_quality.validate_policy_datasets(markets, thr)
     return markets, thr
 
 
