@@ -12,6 +12,7 @@ from ma.rwe_interactions import analyse_aipw_interactions
 from ma.rwe_survival import analyse_survival
 from ma.rwe_cox import analyse_cox
 from ma.rwe_competing import analyse_competing_risks, bootstrap_competing_risks
+from ma.rwe_fine_gray import analyse_fine_gray
 from ma.rwe_protocol import (
     ASSIGNMENT_OPTIONS, TIME_ZERO_OPTIONS, CONTRAST_OPTIONS, ANALYSIS_OPTIONS,
     CONFOUNDING_OPTIONS, ADHERENCE_OPTIONS, COMPETING_OPTIONS, MISSING_OPTIONS,
@@ -584,6 +585,42 @@ def render(go_to=None):
             st.warning(warning)
     except ValueError as exc:
         st.error(f"Competing-risk analysis could not be estimated: {exc}")
+
+    section_title("17", "Adjusted competing-risk regression: Fine–Gray",
+                  "Model the MACE subdistribution hazard while retaining patients who experience non-MACE death in the subdistribution risk set.")
+    try:
+        fine_gray = analyse_fine_gray(cohort)
+        fg1, fg2, fg3 = st.columns(3)
+        fg1.markdown(tile_html(
+            "Adjusted treatment sHR", f"{fine_gray.treatment_sahr:.2f}",
+            f"95% CI {fine_gray.treatment_ci_lower:.2f}–{fine_gray.treatment_ci_upper:.2f}",
+        ), unsafe_allow_html=True)
+        fg2.markdown(tile_html("MACE events", f"{fine_gray.mace_events:,}",
+                               f"Competing deaths: {fine_gray.competing_deaths:,}"))
+        fg3.markdown(tile_html("Model fit", "Converged" if fine_gray.converged else "Not converged",
+                               f"Newton iterations: {fine_gray.iterations}",
+                               tone="positive" if fine_gray.converged else "negative"))
+        st.dataframe([{
+            "Covariate": item.covariate,
+            "Subdistribution HR": item.subdistribution_hazard_ratio,
+            "95% CI lower": item.ci_lower,
+            "95% CI upper": item.ci_upper,
+            "Standard error (log sHR)": item.standard_error,
+            "Wald p-value": item.p_value,
+        } for item in fine_gray.coefficients], use_container_width=True, hide_index=True)
+        st.caption(
+            f"Eligible N={fine_gray.n:,}; MACE={fine_gray.mace_events:,}; "
+            f"competing deaths={fine_gray.competing_deaths:,}; censored={fine_gray.censored:,}. "
+            f"Treatment Wald p-value: {fine_gray.treatment_p_value:.4g}."
+        )
+        st.info(
+            "The subdistribution hazard ratio is not a risk ratio and is not the cause-specific hazard ratio. "
+            "Read it alongside the absolute Aalen–Johansen cumulative-incidence curves above."
+        )
+        for warning in fine_gray.warnings:
+            st.warning(warning)
+    except ValueError as exc:
+        st.error(f"Adjusted Fine–Gray analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(

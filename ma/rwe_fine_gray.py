@@ -1,0 +1,216 @@
+"""Covariate-adjusted Fine–Gray subdistribution-hazard regression.
+
+The implementation uses a Breslow partial likelihood and inverse censoring
+weights for subjects who experience a competing event. It is an educational
+model for the synthetic cohort, not a validated clinical analysis package.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import erfc, exp, log, sqrt
+
+import numpy as np
+
+from ma.rwe import ADMIN_END, YEAR, Patient, make_cohort
+
+
+_COVARIATES = ("Treatment", "Age per 10 years", "Female", "HbA1c", "Prior CVD", "Visits per 5")
+
+
+@dataclass(frozen=True)
+class FineGrayCoefficient:
+    covariate: str
+    subdistribution_hazard_ratio: float
+    ci_lower: float
+    ci_upper: float
+    standard_error: float
+    p_value: float
+
+
+@dataclass(frozen=True)
+class FineGrayResult:
+    n: int
+    mace_events: int
+    competing_deaths: int
+    censored: int
+    coefficients: tuple[FineGrayCoefficient, ...]
+    treatment_sahr: float
+    treatment_ci_lower: float
+    treatment_ci_upper: float
+    treatment_p_value: float
+    converged: bool
+    iterations: int
+    warnings: tuple[str, ...]
+
+
+def _rows(cohort: list[Patient]) -> list[tuple[float, int, np.ndarray]]:
+    """Return duration, status (0=censor, 1=MACE, 2=competing death), covariates."""
+    rows = []
+    for p in cohort:
+        if p.prior_event:
+            continue
+        if p.rx_day is not None:
+            index, treatment = p.rx_day, 1
+        elif p.alt_day is not None:
+            index, treatment = p.alt_day, 0
+        else:
+            continue
+        if index < p.dx_day or index >= ADMIN_END:
+            continue
+        if p.event_day is not None and p.event_day < index:
+            continue
+        if p.competing_event_day is not None and p.competing_event_day <= index:
+            continue
+        stop = min(float(ADMIN_END), float(p.end_day), index + YEAR)
+        if p.gap:
+            gap_start, gap_end = p.gap
+            if gap_start <= index < gap_end:
+                continue
+            if gap_start > index:
+                stop = min(stop, float(gap_start))
+        if stop <= index:
+            continue
+        mace = p.event_day
+        death = p.competing_event_day
+        if death is not None and index < death <= stop and (mace is None or death <= mace):
+            end, status = float(death), 2
+        elif mace is not None and index < mace <= stop:
+            end, status = float(mace), 1
+        else:
+            end, status = stop, 0
+        x = np.asarray([
+            float(treatment), (p.age - 60.0) / 10.0, float(p.female),
+            p.hba1c - 8.0, float(p.prior_cvd), p.visits / 5.0,
+        ], dtype=float)
+        rows.append((end - index, status, x))
+    return rows
+
+
+def _censor_survival(times: np.ndarray, status: np.ndarray) -> dict[float, float]:
+    """Kaplan–Meier estimate of remaining uncensored probability."""
+    survival = 1.0
+    result = {}
+    for time in sorted(set(times[status == 0])):
+        at_risk = int(np.sum(times >= time))
+        censored = int(np.sum((times == time) & (status == 0)))
+        if at_risk:
+            survival *= 1.0 - censored / at_risk
+        result[float(time)] = max(survival, 1e-6)
+    return result
+
+
+def _g_at(time: float, censor_times: list[float], censor_g: dict[float, float]) -> float:
+    eligible = [t for t in censor_times if t <= time]
+    return censor_g[eligible[-1]] if eligible else 1.0
+
+
+def _likelihood(beta: np.ndarray, times: np.ndarray, status: np.ndarray,
+                x: np.ndarray, censor_times: list[float],
+                censor_g: dict[float, float]) -> tuple[float, np.ndarray, np.ndarray]:
+    eta = np.clip(x @ beta, -35.0, 35.0)
+    risk_score = np.exp(eta)
+    loglik = 0.0
+    gradient = np.zeros(x.shape[1])
+    information = np.zeros((x.shape[1], x.shape[1]))
+    for time in np.unique(times[status == 1]):
+        events = (times == time) & (status == 1)
+        # Subjects with a competing event remain in the subdistribution risk
+        # set, weighted by G(t)/G(T_competing); censored subjects do not.
+        competing_before = (status == 2) & (times < time)
+        ordinary_at_risk = times >= time
+        risk_mask = ordinary_at_risk | competing_before
+        weights = np.ones(len(times), dtype=float)
+        g_time = _g_at(float(time), censor_times, censor_g)
+        for i in np.flatnonzero(competing_before):
+            weights[i] = min(1.0, g_time / _g_at(float(times[i]), censor_times, censor_g))
+        weighted_risk = weights[risk_mask] * risk_score[risk_mask]
+        xr = x[risk_mask]
+        s0 = float(weighted_risk.sum())
+        if s0 <= 0 or not np.isfinite(s0):
+            raise ValueError("Fine–Gray risk set is numerically unstable.")
+        mean = (weighted_risk[:, None] * xr).sum(axis=0) / s0
+        second = np.einsum("i,ij,ik->jk", weighted_risk, xr, xr) / s0
+        d = int(events.sum())
+        loglik += float(eta[events].sum()) - d * log(s0)
+        gradient += x[events].sum(axis=0) - d * mean
+        information += d * (second - np.outer(mean, mean))
+    return loglik, gradient, information
+
+
+def analyse_fine_gray(cohort: list[Patient] | None = None,
+                      max_iterations: int = 100) -> FineGrayResult:
+    """Fit adjusted Fine–Gray regression for one-year MACE cumulative incidence."""
+    rows = _rows(cohort if cohort is not None else make_cohort())
+    if len(rows) < 60:
+        raise ValueError("At least 60 eligible patients are required for Fine–Gray modelling.")
+    times = np.asarray([row[0] for row in rows], dtype=float)
+    status = np.asarray([row[1] for row in rows], dtype=int)
+    x = np.vstack([row[2] for row in rows])
+    mace = int(np.sum(status == 1))
+    deaths = int(np.sum(status == 2))
+    censored = int(np.sum(status == 0))
+    if mace < 20:
+        raise ValueError("At least 20 MACE events are required for this adjusted Fine–Gray model.")
+    if len(np.unique(x[:, 0])) < 2:
+        raise ValueError("Both treatment strategies must be represented.")
+    censor_g = _censor_survival(times, status)
+    censor_times = sorted(censor_g)
+    beta = np.zeros(x.shape[1])
+    converged = False
+    iterations = 0
+    for iterations in range(1, max_iterations + 1):
+        old_ll, gradient, information = _likelihood(
+            beta, times, status, x, censor_times, censor_g
+        )
+        try:
+            step = np.linalg.solve(information, gradient)
+        except np.linalg.LinAlgError as exc:
+            raise ValueError("Fine–Gray information matrix is singular; simplify covariates or inspect overlap.") from exc
+        if not np.all(np.isfinite(step)):
+            raise ValueError("Fine–Gray model produced a non-finite Newton step.")
+        scale = 1.0
+        while scale > 1e-7:
+            candidate = beta + scale * step
+            candidate_ll = _likelihood(
+                candidate, times, status, x, censor_times, censor_g
+            )[0]
+            if candidate_ll >= old_ll - 1e-10:
+                break
+            scale *= 0.5
+        beta = candidate
+        if np.max(np.abs(scale * step)) < 1e-7:
+            converged = True
+            break
+    if not converged:
+        raise ValueError("Fine–Gray model did not converge; inspect sparse patterns and model specification.")
+    _, _, information = _likelihood(beta, times, status, x, censor_times, censor_g)
+    try:
+        covariance = np.linalg.inv(information)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("Fine–Gray model variance could not be estimated.") from exc
+    se = np.sqrt(np.maximum(np.diag(covariance), 0.0))
+    if not np.all(np.isfinite(se)) or np.any(se <= 0):
+        raise ValueError("Fine–Gray model produced invalid standard errors.")
+    coefficients = []
+    for i, name in enumerate(_COVARIATES):
+        z = beta[i] / se[i]
+        coefficients.append(FineGrayCoefficient(
+            name, exp(float(np.clip(beta[i], -35, 35))),
+            exp(float(np.clip(beta[i] - 1.96 * se[i], -35, 35))),
+            exp(float(np.clip(beta[i] + 1.96 * se[i], -35, 35))),
+            float(se[i]), float(erfc(abs(z) / sqrt(2.0))),
+        ))
+    treatment = coefficients[0]
+    warnings = [
+        "The subdistribution hazard ratio describes the relative rate of accumulation of the event-of-interest CIF; it is not a risk ratio or a cause-specific hazard ratio.",
+        "The model uses a Breslow partial likelihood with estimated censoring weights for competing-event subjects; ties, censoring-model uncertainty, and small-sample inference are simplified.",
+        "Causal interpretation still requires exchangeability, positivity, correct model specification, and appropriate handling of informative censoring.",
+        "Fine–Gray regression does not replace reporting absolute cumulative incidence; interpret alongside the Aalen–Johansen curves.",
+        "The synthetic cohort is illustrative, not clinical evidence; independent statistical validation is required before adapting this implementation to real data.",
+    ]
+    return FineGrayResult(
+        len(rows), mace, deaths, censored, tuple(coefficients),
+        treatment.subdistribution_hazard_ratio, treatment.ci_lower,
+        treatment.ci_upper, treatment.p_value, converged, iterations,
+        tuple(warnings),
+    )
