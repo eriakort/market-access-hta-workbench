@@ -327,8 +327,12 @@ def build_development_roadmap(
     if unknown:
         raise ValueError(f"Unknown competency ids: {', '.join(sorted(unknown))}")
     items = []
-    for competency in framework:
-        config = targets.get(competency.id, {})
+    # Only competencies explicitly present in the submitted target map are
+    # considered configured. This keeps partial plans partial rather than
+    # silently inventing default gaps for every framework competency.
+    framework_by_id = {item.id: item for item in framework}
+    for competency_id, config in targets.items():
+        competency = framework_by_id[competency_id]
         if not isinstance(config, dict):
             raise ValueError(f"{competency.id}: target must be an object.")
         current = config.get("current_level", 1)
