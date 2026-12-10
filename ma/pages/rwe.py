@@ -11,7 +11,7 @@ from ma.rwe_heterogeneity import analyse_subgroup_heterogeneity
 from ma.rwe_interactions import analyse_aipw_interactions
 from ma.rwe_survival import analyse_survival
 from ma.rwe_cox import analyse_cox
-from ma.rwe_competing import analyse_competing_risks
+from ma.rwe_competing import analyse_competing_risks, bootstrap_competing_risks
 from ma.rwe_protocol import (
     ASSIGNMENT_OPTIONS, TIME_ZERO_OPTIONS, CONTRAST_OPTIONS, ANALYSIS_OPTIONS,
     CONFOUNDING_OPTIONS, ADHERENCE_OPTIONS, COMPETING_OPTIONS, MISSING_OPTIONS,
@@ -31,6 +31,11 @@ from ma.ui import page_header, pill_html, section_title, tile_html
 @st.cache_data(show_spinner=False)
 def _cohort():
     return make_cohort()
+
+
+@st.cache_data(show_spinner=False)
+def _competing_risk_bootstrap(cohort):
+    return bootstrap_competing_risks(cohort, n_bootstrap=100)
 
 
 def render(go_to=None):
@@ -541,6 +546,17 @@ def render(go_to=None):
                                  f"{competing_risks.comparator.events:,} MACE events"), unsafe_allow_html=True)
         st.metric("Unadjusted one-year MACE CIF difference (treated − comparator)",
                   f"{competing_risks.cif_difference_365:+.1f} percentage points")
+        try:
+            cif_bootstrap = _competing_risk_bootstrap(cohort)
+            st.caption(
+                f"Patient-level bootstrap 95% percentile CI: "
+                f"{cif_bootstrap.ci_lower:+.1f} to {cif_bootstrap.ci_upper:+.1f} pp "
+                f"(SE {cif_bootstrap.standard_error:.2f}; "
+                f"{cif_bootstrap.successful_replicates}/{cif_bootstrap.requested_replicates} "
+                "replicates successful)."
+            )
+        except ValueError as exc:
+            st.warning(f"Competing-risk bootstrap interval could not be estimated: {exc}")
         st.dataframe([{
             "Arm": arm.arm,
             "Eligible N": arm.n,
