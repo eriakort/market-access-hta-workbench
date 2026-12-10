@@ -15,7 +15,7 @@ def render():
     with left:
         with st.container(border=True):
             section_title(1, "Price and channel mix", "illustrative defaults")
-            wac = st.number_input("List price (WAC) per unit ($)", value=1000.0, step=50.0, key="usgtn_wac")
+            wac = st.number_input("List price (WAC) per unit ($)", min_value=0.01, value=1000.0, step=50.0, key="usgtn_wac")
             defaults = {"Commercial": 50, "Medicare Part D": 25, "Medicaid": 12, "340B": 8, "Cash / other": 5}
             mix = {ch: st.number_input(f"{ch} (% of units)", 0, 100, v, key=f"usgtn_mix_{ch}") / 100
                    for ch, v in defaults.items()}
