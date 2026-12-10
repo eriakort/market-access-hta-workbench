@@ -198,3 +198,30 @@ def test_schoenfeld_residuals_use_efron_average_for_tied_event_times():
     assert residuals[0, 0] == pytest.approx(1.0 - 10.0 / 3.0)
     assert log_times[0] == pytest.approx(__import__("math").log(2.0))
     assert residuals[-1, 0] == pytest.approx(0.0)
+
+
+def test_cox_time_varying_treatment_sensitivity_reports_time_specific_estimates():
+    result = analyse_cox(make_cohort())
+    sensitivity = result.time_varying_treatment
+    assert sensitivity.likelihood_ratio_statistic >= 0
+    assert 0 <= sensitivity.p_value <= 1
+    assert sensitivity.possible_time_varying_effect == (sensitivity.p_value < 0.05)
+    assert [item.day for item in sensitivity.estimates] == [90, 180, 365]
+    assert all(0 < item.ci_lower <= item.hazard_ratio <= item.ci_upper
+               for item in sensitivity.estimates)
+    assert sensitivity.interaction_standard_error > 0
+
+
+def test_time_varying_treatment_likelihood_reduces_to_proportional_model_at_zero_interaction():
+    import numpy as np
+    from ma.rwe_cox import _likelihood, _time_varying_treatment_likelihood
+
+    rows = _rows(make_cohort())
+    times = np.asarray([row[0] for row in rows], dtype=float)
+    events = np.asarray([row[1] for row in rows], dtype=int)
+    x = np.vstack([row[2] for row in rows])
+    beta = np.zeros(x.shape[1])
+    extended_beta = np.zeros(x.shape[1] + 1)
+    assert _time_varying_treatment_likelihood(
+        extended_beta, times, events, x
+    )[0] == pytest.approx(_likelihood(beta, times, events, x)[0])

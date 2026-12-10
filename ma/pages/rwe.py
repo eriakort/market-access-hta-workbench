@@ -575,6 +575,23 @@ def render(go_to=None):
                 "covariate. A systematic trend around zero can indicate time-varying effects; "
                 "this remains an unscaled exploratory screen, not a formal PH test."
             )
+        st.markdown("**Treatment-effect proportionality sensitivity**")
+        tv = cox.time_varying_treatment
+        st.caption(
+            "A nested extended Cox model adds one treatment × log(time + 1) interaction. "
+            "The likelihood-ratio test evaluates this single functional form; it is not a global PH test."
+        )
+        st.metric("Treatment × log-time interaction LRT p-value", f"{tv.p_value:.4g}")
+        st.dataframe([{
+            "Follow-up day": item.day,
+            "Time-specific adjusted HR": item.hazard_ratio,
+            "95% CI lower": item.ci_lower,
+            "95% CI upper": item.ci_upper,
+        } for item in tv.estimates], use_container_width=True, hide_index=True)
+        st.caption(
+            "Time-specific HRs are conditional model-based estimates from the extended model. "
+            "They are not causal effects and should not be selected post hoc to support a preferred conclusion."
+        )
         st.markdown("**Patient-level coefficient influence screen**")
         st.dataframe([{
             "Covariate": item.covariate,
