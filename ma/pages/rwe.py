@@ -797,6 +797,18 @@ def render(go_to=None):
             f"descriptive MACE events per coefficient: {fine_gray.events_per_parameter:.1f}; "
             f"information-matrix condition number: {fine_gray.information_condition_number:.2g}."
         )
+        from ma.rwe_fine_gray import standardize_fine_gray_risks
+        standardized = standardize_fine_gray_risks(cohort)
+        st.markdown("**Covariate-standardized absolute MACE risk**")
+        sr1, sr2, sr3 = st.columns(3)
+        sr1.metric("Treated standardized risk", f"{100 * standardized.treated_risk:.1f}%")
+        sr2.metric("Comparator standardized risk", f"{100 * standardized.comparator_risk:.1f}%")
+        sr3.metric("Standardized risk difference", f"{100 * standardized.risk_difference:+.1f} pp")
+        st.caption(
+            f"Model-based standardized subdistribution risks through day {standardized.horizon_days}; "
+            f"predictions average both counterfactual treatment assignments over the same {standardized.n:,} "
+            "eligible patients. These are not observed Aalen–Johansen estimates."
+        )
         st.info(
             "The subdistribution hazard ratio is not a risk ratio and is not the cause-specific hazard ratio. "
             "Read it alongside the absolute Aalen–Johansen cumulative-incidence curves above."
