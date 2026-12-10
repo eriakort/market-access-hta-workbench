@@ -35,6 +35,7 @@ class PHDiagnostic:
     residual_time_correlation: float
     p_value: float
     possible_violation: bool
+    residual_points: tuple[tuple[float, float], ...]
 
 
 @dataclass(frozen=True)
@@ -324,7 +325,10 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
             corr = float(np.corrcoef(values, log_time_array)[0, 1])
             z = abs(corr) * sqrt(max(1, len(values) - 2))
             p = erfc(z / sqrt(2.0))
-        diagnostics.append(PHDiagnostic(name, corr, float(p), bool(p < 0.05)))
+        diagnostics.append(PHDiagnostic(
+            name, corr, float(p), bool(p < 0.05),
+            tuple((float(t), float(value)) for t, value in zip(log_time_array, values)),
+        ))
     warnings = [
         "Hazard ratios are conditional associations from an observational cohort; residual and unmeasured confounding remain possible.",
         "Model-based Wald intervals rely on the Cox model, independent censoring conditional on included covariates, and adequate functional form.",

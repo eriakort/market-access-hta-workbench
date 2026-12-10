@@ -30,6 +30,17 @@ def test_cox_model_reports_proportional_hazards_screen_and_limitations():
     result = analyse_cox(make_cohort())
     assert len(result.diagnostics) == 6
     assert all(0 <= item.p_value <= 1 for item in result.diagnostics)
+    assert all(len(item.residual_points) == result.events for item in result.diagnostics)
+    assert all(
+        all(__import__("math").isfinite(t) and __import__("math").isfinite(r)
+            for t, r in item.residual_points)
+        for item in result.diagnostics
+    )
+    assert all(
+        [point[0] for point in item.residual_points]
+        == sorted(point[0] for point in item.residual_points)
+        for item in result.diagnostics
+    )
     assert any("Schoenfeld" in warning for warning in result.warnings)
     assert any("unmeasured confounding" in warning for warning in result.warnings)
 
