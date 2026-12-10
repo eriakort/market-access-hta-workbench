@@ -14,7 +14,7 @@ from ma.rwe_survival import analyse_survival
 from ma.rwe_cox import analyse_cox, bootstrap_cox
 from ma.rwe_competing import analyse_competing_risks, bootstrap_competing_risks
 from ma.rwe_fine_gray import (
-    analyse_fine_gray, bootstrap_fine_gray, bootstrap_standardized_fine_gray_risks,
+    analyse_fine_gray, analyse_fine_gray_time_varying_treatment, bootstrap_fine_gray, bootstrap_standardized_fine_gray_risks,
 )
 from ma.rwe_estimand_comparison import compare_competing_risk_estimands
 from ma.rwe_protocol import (
@@ -807,6 +807,32 @@ def render(go_to=None):
         )
         from ma.rwe_fine_gray import standardize_fine_gray_risks
         standardized = standardize_fine_gray_risks(cohort)
+        st.markdown("**Proportional subdistribution-hazards sensitivity**")
+        st.caption(
+            "Test whether the treatment association changes over follow-up using a treatment × "
+            "centred log-time interaction. The treatment sHR is parameterised at day 180."
+        )
+        try:
+            time_varying_fg = analyse_fine_gray_time_varying_treatment(cohort)
+            st.dataframe([{
+                "Follow-up day": item.day,
+                "Time-specific treatment sHR": item.subdistribution_hazard_ratio,
+                "95% CI lower": item.ci_lower,
+                "95% CI upper": item.ci_upper,
+            } for item in time_varying_fg.estimates], use_container_width=True, hide_index=True)
+            st.metric(
+                "Treatment × log-time likelihood-ratio p-value",
+                f"{time_varying_fg.likelihood_ratio_p_value:.4g}",
+                help=(
+                    f"LR statistic {time_varying_fg.likelihood_ratio_statistic:.3f}; "
+                    "one degree of freedom, comparing the interaction model with the proportional model."
+                ),
+            )
+            for warning in time_varying_fg.warnings:
+                st.caption(warning)
+        except ValueError as exc:
+            st.warning(f"Time-varying Fine–Gray sensitivity could not be estimated: {exc}")
+
         st.markdown("**Covariate-standardized absolute MACE risk**")
         sr1, sr2, sr3 = st.columns(3)
         sr1.metric("Treated standardized risk", f"{100 * standardized.treated_risk:.1f}%")

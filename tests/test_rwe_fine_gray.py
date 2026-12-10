@@ -116,3 +116,27 @@ def test_standardized_fine_gray_bootstrap_validates_inputs():
         bootstrap_standardized_fine_gray_risks(make_cohort(10), n_bootstrap=20)
     with pytest.raises(ValueError, match="positive"):
         bootstrap_standardized_fine_gray_risks(make_cohort(), horizon_days=0, n_bootstrap=20)
+
+
+
+def test_fine_gray_time_varying_treatment_returns_time_specific_estimates():
+    from ma.rwe_fine_gray import analyse_fine_gray_time_varying_treatment
+
+    result = analyse_fine_gray_time_varying_treatment(make_cohort())
+    assert result.converged
+    assert result.n >= 60
+    assert result.mace_events >= 20
+    assert result.iterations > 0
+    assert result.likelihood_ratio_statistic >= 0
+    assert 0 <= result.likelihood_ratio_p_value <= 1
+    assert [item.day for item in result.estimates] == [90, 180, 365]
+    for item in result.estimates:
+        assert 0 < item.ci_lower <= item.subdistribution_hazard_ratio <= item.ci_upper
+    assert any("not a global test" in warning for warning in result.warnings)
+
+
+def test_fine_gray_time_varying_treatment_validates_cohort_size():
+    from ma.rwe_fine_gray import analyse_fine_gray_time_varying_treatment
+
+    with pytest.raises(ValueError, match="60 eligible"):
+        analyse_fine_gray_time_varying_treatment(make_cohort(10))
