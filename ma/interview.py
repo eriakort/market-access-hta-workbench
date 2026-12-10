@@ -216,7 +216,7 @@ CASES = [
         "prep": 25, "present": 10,
         "brief": "A biotech is preparing a one-time enzyme-replacement therapy for a progressive rare disease. The pivotal trial is small and single-arm, the natural-history comparator is imperfect, and annual treatment cost is €480,000. Recommend an evidence and access strategy for Germany and France.",
         "data": [
-            "Illustrative case assumptions: 180 eligible patients across both markets; treatment effect is supported by a biomarker and a short-term functional endpoint; long-term survival benefit is uncertain.",
+            "Illustrative case assumptions: 180 eligible patients across both markets; treatment effect is supported by a biomarker and a short-term functional endpoint; long-term survival benefit is uncertain. The natural-history comparator is imperfect and requires careful assessment of baseline comparability.",
             "Germany: orphan-drug status can affect the AMNOG evidence pathway, but the extent of added benefit and the appropriate comparator still matter.",
             "France: ASMR assessment, hospital funding route and evidence maturity influence price and access; do not assume orphan designation guarantees a favourable ASMR."
         ],
