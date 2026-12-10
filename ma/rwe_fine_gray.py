@@ -422,3 +422,198 @@ def bootstrap_standardized_fine_gray_risks(
         requested_replicates=n_bootstrap, successful_replicates=len(treated),
         failed_replicates=n_bootstrap - len(treated),
     )
+
+
+
+@dataclass(frozen=True)
+class FineGrayTimeVaryingEstimate:
+    day: int
+    subdistribution_hazard_ratio: float
+    ci_lower: float
+    ci_upper: float
+
+
+@dataclass(frozen=True)
+class FineGrayTimeVaryingResult:
+    n: int
+    mace_events: int
+    converged: bool
+    iterations: int
+    likelihood_ratio_statistic: float
+    likelihood_ratio_p_value: float
+    estimates: tuple[FineGrayTimeVaryingEstimate, ...]
+    warnings: tuple[str, ...]
+
+
+def _time_varying_likelihood(
+    beta: np.ndarray,
+    times: np.ndarray,
+    status: np.ndarray,
+    x: np.ndarray,
+    censor_times: list[float],
+    censor_g: dict[float, float],
+    include_interaction: bool,
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """Breslow Fine–Gray partial likelihood with a treatment-by-log-time term."""
+    width = x.shape[1] + int(include_interaction)
+    loglik = 0.0
+    gradient = np.zeros(width)
+    information = np.zeros((width, width))
+    for time in np.unique(times[status == 1]):
+        # The time-dependent treatment column is evaluated at each event time.
+        design = x
+        if include_interaction:
+            interaction = x[:, 0] * log(max(float(time), 1e-8) / 180.0)
+            design = np.column_stack((x, interaction))
+        eta = np.clip(design @ beta, -35.0, 35.0)
+        risk_score = np.exp(eta)
+        events = (times == time) & (status == 1)
+        competing_before = (status == 2) & (times < time)
+        risk_mask = (times >= time) | competing_before
+        weights = np.ones(len(times), dtype=float)
+        g_time = _g_at(float(time), censor_times, censor_g)
+        for index in np.flatnonzero(competing_before):
+            weights[index] = min(
+                1.0,
+                g_time / _g_at(float(times[index]), censor_times, censor_g),
+            )
+        weighted_risk = weights[risk_mask] * risk_score[risk_mask]
+        risk_design = design[risk_mask]
+        s0 = float(weighted_risk.sum())
+        if s0 <= 0 or not np.isfinite(s0):
+            raise ValueError("Time-varying Fine–Gray risk set is numerically unstable.")
+        mean = (weighted_risk[:, None] * risk_design).sum(axis=0) / s0
+        second = np.einsum("i,ij,ik->jk", weighted_risk, risk_design, risk_design) / s0
+        event_count = int(events.sum())
+        loglik += float(eta[events].sum()) - event_count * log(s0)
+        gradient += design[events].sum(axis=0) - event_count * mean
+        information += event_count * (second - np.outer(mean, mean))
+    return loglik, gradient, information
+
+
+def _fit_time_varying_fine_gray(
+    times: np.ndarray,
+    status: np.ndarray,
+    x: np.ndarray,
+    censor_times: list[float],
+    censor_g: dict[float, float],
+    include_interaction: bool,
+    max_iterations: int = 150,
+) -> tuple[np.ndarray, np.ndarray, float, int]:
+    width = x.shape[1] + int(include_interaction)
+    beta = np.zeros(width)
+    converged = False
+    iterations = 0
+    for iterations in range(1, max_iterations + 1):
+        old_ll, gradient, information = _time_varying_likelihood(
+            beta, times, status, x, censor_times, censor_g, include_interaction
+        )
+        try:
+            step = np.linalg.solve(information, gradient)
+        except np.linalg.LinAlgError as exc:
+            raise ValueError(
+                "Time-varying Fine–Gray information matrix is singular; inspect event support and covariates."
+            ) from exc
+        if not np.all(np.isfinite(step)):
+            raise ValueError("Time-varying Fine–Gray model produced a non-finite Newton step.")
+        scale = 1.0
+        candidate = beta
+        while scale >= 1e-8:
+            candidate = beta + scale * step
+            candidate_ll = _time_varying_likelihood(
+                candidate, times, status, x, censor_times, censor_g, include_interaction
+            )[0]
+            if candidate_ll >= old_ll - 1e-9:
+                break
+            scale *= 0.5
+        if scale < 1e-8:
+            if np.max(np.abs(gradient)) < 1e-5:
+                converged = True
+                break
+            raise ValueError("Time-varying Fine–Gray model could not find a likelihood-increasing step.")
+        beta = candidate
+        if np.max(np.abs(scale * step)) < 1e-7:
+            converged = True
+            break
+    if not converged:
+        raise ValueError("Time-varying Fine–Gray model did not converge.")
+    loglik, _, information = _time_varying_likelihood(
+        beta, times, status, x, censor_times, censor_g, include_interaction
+    )
+    try:
+        covariance = np.linalg.inv(information)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("Time-varying Fine–Gray variance could not be estimated.") from exc
+    if not np.all(np.isfinite(covariance)):
+        raise ValueError("Time-varying Fine–Gray covariance is not finite.")
+    return beta, covariance, float(loglik), iterations
+
+
+def analyse_fine_gray_time_varying_treatment(
+    cohort: list[Patient] | None = None,
+) -> FineGrayTimeVaryingResult:
+    """Exploratory treatment-by-centred-log-time Fine–Gray sensitivity.
+
+    The treatment sHR is parameterised at day 180. This is a one-df screen for
+    this particular interaction, not a global proportional-subdistribution-
+    hazards test. Inference is model-based Wald inference using the fitted
+    inverse observed-information matrix.
+    """
+    rows = _rows(cohort if cohort is not None else make_cohort())
+    if len(rows) < 60:
+        raise ValueError("At least 60 eligible patients are required for time-varying Fine–Gray modelling.")
+    times = np.asarray([row[0] for row in rows], dtype=float)
+    status = np.asarray([row[1] for row in rows], dtype=int)
+    x = np.vstack([row[2] for row in rows])
+    mace = int(np.sum(status == 1))
+    if mace < 20:
+        raise ValueError("At least 20 MACE events are required for time-varying Fine–Gray modelling.")
+    if len(np.unique(x[:, 0])) < 2:
+        raise ValueError("Both treatment strategies must be represented.")
+    censor_g = _censor_survival(times, status)
+    censor_times = sorted(censor_g)
+
+    _, _, proportional_ll, _ = _fit_time_varying_fine_gray(
+        times, status, x, censor_times, censor_g, include_interaction=False
+    )
+    beta, covariance, interaction_ll, iterations = _fit_time_varying_fine_gray(
+        times, status, x, censor_times, censor_g, include_interaction=True
+    )
+    lr_statistic = max(0.0, 2.0 * (interaction_ll - proportional_ll))
+    lr_p_value = float(erfc(sqrt(lr_statistic / 2.0)))
+
+    estimates = []
+    for day in (90, 180, 365):
+        centred_log_time = log(day / 180.0)
+        contrast = float(beta[0] + centred_log_time * beta[-1])
+        variance = float(
+            covariance[0, 0]
+            + 2.0 * centred_log_time * covariance[0, -1]
+            + centred_log_time ** 2 * covariance[-1, -1]
+        )
+        if not np.isfinite(variance) or variance <= 0:
+            raise ValueError("Time-varying Fine–Gray contrast has invalid variance.")
+        standard_error = sqrt(variance)
+        estimates.append(FineGrayTimeVaryingEstimate(
+            day=day,
+            subdistribution_hazard_ratio=exp(float(np.clip(contrast, -35.0, 35.0))),
+            ci_lower=exp(float(np.clip(contrast - 1.96 * standard_error, -35.0, 35.0))),
+            ci_upper=exp(float(np.clip(contrast + 1.96 * standard_error, -35.0, 35.0))),
+        ))
+
+    warnings = (
+        "This one-degree-of-freedom treatment-by-log-time screen is exploratory and is not a global test of proportional subdistribution hazards.",
+        "The weighted Breslow likelihood and inverse-information Wald intervals are simplified and do not account for censoring-weight estimation uncertainty.",
+        "The interaction does not address informative censoring, unmeasured confounding, or model misspecification; interpret with absolute cumulative-incidence estimates.",
+        "The synthetic cohort is illustrative, not clinical evidence.",
+    )
+    return FineGrayTimeVaryingResult(
+        n=len(rows),
+        mace_events=mace,
+        converged=True,
+        iterations=iterations,
+        likelihood_ratio_statistic=float(lr_statistic),
+        likelihood_ratio_p_value=lr_p_value,
+        estimates=tuple(estimates),
+        warnings=warnings,
+    )
