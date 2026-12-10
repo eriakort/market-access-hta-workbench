@@ -1,0 +1,205 @@
+"""Covariate-adjusted Cox proportional-hazards analysis for the synthetic RWE cohort.
+
+Uses Efron handling of tied event times and model-based Wald intervals. The
+proportional-hazards screen is an exploratory residual-time trend diagnostic,
+not a substitute for graphical and formal model assessment.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import erfc, exp, log, sqrt
+
+import numpy as np
+
+from ma.rwe import ADMIN_END, YEAR, Patient, make_cohort
+
+
+@dataclass(frozen=True)
+class CoxCoefficient:
+    covariate: str
+    hazard_ratio: float
+    ci_lower: float
+    ci_upper: float
+    standard_error: float
+    p_value: float
+
+
+@dataclass(frozen=True)
+class PHDiagnostic:
+    covariate: str
+    residual_time_correlation: float
+    p_value: float
+    possible_violation: bool
+
+
+@dataclass(frozen=True)
+class CoxResult:
+    n: int
+    events: int
+    coefficients: tuple[CoxCoefficient, ...]
+    diagnostics: tuple[PHDiagnostic, ...]
+    converged: bool
+    iterations: int
+    warnings: tuple[str, ...]
+
+
+_COVARIATES = ("Treatment", "Age per 10 years", "Female", "HbA1c", "Prior CVD", "Visits per 5")
+
+def _rows(cohort: list[Patient]) -> list[tuple[float, int, np.ndarray]]:
+    rows = []
+    for p in cohort:
+        if p.prior_event:
+            continue
+        if p.rx_day is not None:
+            index, treatment = p.rx_day, 1
+        elif p.alt_day is not None:
+            index, treatment = p.alt_day, 0
+        else:
+            continue
+        if index < p.dx_day or index >= ADMIN_END:
+            continue
+        if p.event_day is not None and p.event_day < index:
+            continue
+        censor_day = min(float(ADMIN_END), float(p.end_day), index + YEAR)
+        if p.gap:
+            gap_start, gap_end = p.gap
+            if gap_start <= index < gap_end:
+                continue
+            if gap_start > index:
+                censor_day = min(censor_day, float(gap_start))
+        if censor_day <= index:
+            continue
+        event = int(p.event_day is not None and index <= p.event_day <= censor_day)
+        stop = float(p.event_day) - index if event else censor_day - index
+        if stop <= 0:
+            continue
+        x = np.array([
+            float(treatment), (p.age - 60.0) / 10.0, float(p.female),
+            p.hba1c - 8.0, float(p.prior_cvd), p.visits / 5.0,
+        ], dtype=float)
+        rows.append((stop, event, x))
+    return rows
+
+
+def _likelihood(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
+                x: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    eta = np.clip(x @ beta, -40.0, 40.0)
+    risk = np.exp(eta)
+    loglik = 0.0
+    gradient = np.zeros(x.shape[1])
+    information = np.zeros((x.shape[1], x.shape[1]))
+    for time in np.unique(times[events == 1]):
+        event_mask = (times == time) & (events == 1)
+        risk_mask = times >= time
+        d = int(event_mask.sum())
+        event_x = x[event_mask]
+        loglik += float(np.sum(eta[event_mask]))
+        gradient += event_x.sum(axis=0)
+        s0 = float(risk[risk_mask].sum())
+        s1 = (risk[risk_mask, None] * x[risk_mask]).sum(axis=0)
+        s2 = np.einsum("i,ij,ik->jk", risk[risk_mask], x[risk_mask], x[risk_mask])
+        e0 = float(risk[event_mask].sum())
+        e1 = (risk[event_mask, None] * event_x).sum(axis=0)
+        e2 = np.einsum("i,ij,ik->jk", risk[event_mask], event_x, event_x)
+        for l in range(d):
+            fraction = l / d
+            denom = s0 - fraction * e0
+            mean = (s1 - fraction * e1) / denom
+            second = (s2 - fraction * e2) / denom
+            loglik -= log(denom)
+            gradient -= mean
+            information += second - np.outer(mean, mean)
+    return loglik, gradient, information
+
+
+def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) -> CoxResult:
+    """Fit an adjusted Cox model; raises ValueError for unsupported/unstable fits."""
+    rows = _rows(cohort if cohort is not None else make_cohort())
+    if len(rows) < 40:
+        raise ValueError("At least 40 eligible patients are required for Cox modelling.")
+    times = np.asarray([r[0] for r in rows], dtype=float)
+    events = np.asarray([r[1] for r in rows], dtype=int)
+    x = np.vstack([r[2] for r in rows])
+    event_count = int(events.sum())
+    if event_count < 20:
+        raise ValueError("At least 20 observed events are required for this adjusted Cox model.")
+    if len(np.unique(x[:, 0])) < 2:
+        raise ValueError("Both treatment strategies must be represented.")
+    beta = np.zeros(x.shape[1])
+    converged = False
+    information = None
+    iterations = 0
+    for iterations in range(1, max_iterations + 1):
+        _, gradient, information = _likelihood(beta, times, events, x)
+        try:
+            step = np.linalg.solve(information, gradient)
+        except np.linalg.LinAlgError as exc:
+            raise ValueError("Cox model information matrix is singular; simplify covariates or inspect overlap.") from exc
+        if not np.all(np.isfinite(step)):
+            raise ValueError("Cox model produced a non-finite Newton step.")
+        scale = 1.0
+        old_ll = _likelihood(beta, times, events, x)[0]
+        while scale > 1e-7:
+            candidate = beta + scale * step
+            if _likelihood(candidate, times, events, x)[0] >= old_ll - 1e-10:
+                break
+            scale *= 0.5
+        beta = candidate
+        if np.max(np.abs(scale * step)) < 1e-7:
+            converged = True
+            break
+    if not converged:
+        raise ValueError("Cox model did not converge; inspect sparse covariate patterns and proportional-hazards assumptions.")
+    _, _, information = _likelihood(beta, times, events, x)
+    try:
+        covariance = np.linalg.inv(information)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("Cox model variance could not be estimated because information is singular.") from exc
+    se = np.sqrt(np.maximum(np.diag(covariance), 0.0))
+    if not np.all(np.isfinite(se)) or np.any(se <= 0):
+        raise ValueError("Cox model produced invalid standard errors.")
+    coefficients = []
+    for i, name in enumerate(_COVARIATES):
+        z = beta[i] / se[i]
+        p = erfc(abs(z) / sqrt(2.0))
+        coefficients.append(CoxCoefficient(
+            covariate=name, hazard_ratio=exp(float(np.clip(beta[i], -40, 40))),
+            ci_lower=exp(float(np.clip(beta[i] - 1.96 * se[i], -40, 40))),
+            ci_upper=exp(float(np.clip(beta[i] + 1.96 * se[i], -40, 40))),
+            standard_error=float(se[i]), p_value=float(p),
+        ))
+
+    # Event-time Schoenfeld residual trend screen (Pearson correlation with log time).
+    residuals, log_times = [], []
+    eta = np.clip(x @ beta, -40.0, 40.0)
+    risk = np.exp(eta)
+    for time in np.unique(times[events == 1]):
+        event_mask = (times == time) & (events == 1)
+        risk_mask = times >= time
+        weights = risk[risk_mask]
+        expected = (weights[:, None] * x[risk_mask]).sum(axis=0) / weights.sum()
+        residuals.append(x[event_mask].mean(axis=0) - expected)
+        log_times.append(log(float(time) + 1.0))
+    residual_matrix = np.vstack(residuals)
+    log_time_array = np.asarray(log_times)
+    diagnostics = []
+    for i, name in enumerate(_COVARIATES):
+        values = residual_matrix[:, i]
+        if len(values) < 4 or np.std(values) == 0 or np.std(log_time_array) == 0:
+            corr, p = 0.0, 1.0
+        else:
+            corr = float(np.corrcoef(values, log_time_array)[0, 1])
+            z = abs(corr) * sqrt(max(1, len(values) - 2))
+            p = erfc(z / sqrt(2.0))
+        diagnostics.append(PHDiagnostic(name, corr, float(p), bool(p < 0.05)))
+    warnings = [
+        "Hazard ratios are conditional associations from an observational cohort; residual and unmeasured confounding remain possible.",
+        "Model-based Wald intervals rely on the Cox model, independent censoring conditional on included covariates, and adequate functional form.",
+        "The proportional-hazards screen is an exploratory Schoenfeld-residual time-trend approximation; inspect plots and prespecify formal diagnostics before inference.",
+        "No time-varying covariates, treatment switching, competing-risk estimand, robust sandwich variance, or external validation is implemented.",
+        "The cohort is synthetic and illustrative, not clinical evidence.",
+    ]
+    if any(d.possible_violation for d in diagnostics):
+        warnings.append("At least one residual-time trend screen is flagged (p<0.05); investigate proportional-hazards violations and consider time-varying effects.")
+    return CoxResult(len(rows), event_count, tuple(coefficients), tuple(diagnostics),
+                     converged, iterations, tuple(warnings))
