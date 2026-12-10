@@ -13,7 +13,9 @@ from ma.rwe_interactions import analyse_aipw_interactions
 from ma.rwe_survival import analyse_survival
 from ma.rwe_cox import analyse_cox, bootstrap_cox
 from ma.rwe_competing import analyse_competing_risks, bootstrap_competing_risks
-from ma.rwe_fine_gray import (\n    analyse_fine_gray, bootstrap_fine_gray, bootstrap_standardized_fine_gray_risks,\n)
+from ma.rwe_fine_gray import (
+    analyse_fine_gray, bootstrap_fine_gray, bootstrap_standardized_fine_gray_risks,
+)
 from ma.rwe_estimand_comparison import compare_competing_risk_estimands
 from ma.rwe_protocol import (
     ASSIGNMENT_OPTIONS, TIME_ZERO_OPTIONS, CONTRAST_OPTIONS, ANALYSIS_OPTIONS,
