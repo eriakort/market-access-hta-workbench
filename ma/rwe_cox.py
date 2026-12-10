@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import erfc, exp, log, sqrt
+import random
 
 import numpy as np
 
@@ -41,6 +42,17 @@ class CoxResult:
     converged: bool
     iterations: int
     warnings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CoxBootstrapResult:
+    estimate: float
+    standard_error_log_hr: float
+    ci_lower: float
+    ci_upper: float
+    requested_replicates: int
+    successful_replicates: int
+    failed_replicates: int
 
 
 _COVARIATES = ("Treatment", "Age per 10 years", "Female", "HbA1c", "Prior CVD", "Visits per 5")
@@ -209,3 +221,52 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         warnings.append("At least one residual-time trend screen is flagged (p<0.05); investigate proportional-hazards violations and consider time-varying effects.")
     return CoxResult(len(rows), event_count, tuple(coefficients), tuple(diagnostics),
                      converged, iterations, tuple(warnings))
+
+
+def bootstrap_cox(
+    cohort: list[Patient],
+    n_bootstrap: int = 100,
+    seed: int = 20261214,
+) -> CoxBootstrapResult:
+    """Patient-level percentile bootstrap for the adjusted treatment HR.
+
+    Resamples original patients, refits the complete Cox model in every
+    replicate, and forms percentile limits on the log-HR scale. This captures
+    sampling variability from patient resampling, but not model misspecification
+    or unmeasured confounding.
+    """
+    if n_bootstrap < 20:
+        raise ValueError("n_bootstrap must be at least 20.")
+    if len(cohort) < 60:
+        raise ValueError("At least 60 patients are required for Cox bootstrap inference.")
+    estimate = float(analyse_cox(cohort).coefficients[0].hazard_ratio)
+    if not np.isfinite(estimate) or estimate <= 0:
+        raise ValueError("The Cox treatment estimate is invalid.")
+    rng = random.Random(seed)
+    log_estimates: list[float] = []
+    for _ in range(n_bootstrap):
+        sample = [cohort[rng.randrange(len(cohort))] for _ in cohort]
+        try:
+            value = float(analyse_cox(sample).coefficients[0].hazard_ratio)
+            if np.isfinite(value) and value > 0:
+                log_estimates.append(log(value))
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError):
+            continue
+    minimum = max(20, int(np.ceil(0.8 * n_bootstrap)))
+    if len(log_estimates) < minimum:
+        raise ValueError(
+            f"Only {len(log_estimates)} of {n_bootstrap} Cox bootstrap replicates "
+            f"were estimable; at least {minimum} are required. Review arm sizes, "
+            "event support, and model stability."
+        )
+    draws = np.asarray(log_estimates, dtype=float)
+    lower, upper = np.quantile(draws, [0.025, 0.975])
+    return CoxBootstrapResult(
+        estimate=estimate,
+        standard_error_log_hr=float(np.std(draws, ddof=1)),
+        ci_lower=float(np.exp(lower)),
+        ci_upper=float(np.exp(upper)),
+        requested_replicates=n_bootstrap,
+        successful_replicates=len(log_estimates),
+        failed_replicates=n_bootstrap - len(log_estimates),
+    )

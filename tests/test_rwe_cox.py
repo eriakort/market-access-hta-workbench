@@ -54,3 +54,26 @@ def test_competing_death_is_censored_at_death_time_for_cause_specific_cox():
     assert len(rows) == 1
     assert rows[0][0] == 20.0
     assert rows[0][1] == 0
+
+
+def test_cox_patient_bootstrap_is_reproducible_and_returns_percentile_interval():
+    from ma.rwe_cox import bootstrap_cox
+
+    cohort = make_cohort()
+    first = bootstrap_cox(cohort, n_bootstrap=25, seed=42)
+    second = bootstrap_cox(cohort, n_bootstrap=25, seed=42)
+    assert first == second
+    assert first.estimate > 0
+    assert 0 < first.ci_lower <= first.ci_upper
+    assert first.standard_error_log_hr >= 0
+    assert first.successful_replicates >= 20
+    assert first.failed_replicates == 25 - first.successful_replicates
+
+
+def test_cox_patient_bootstrap_validates_replicate_count_and_cohort_size():
+    from ma.rwe_cox import bootstrap_cox
+
+    with pytest.raises(ValueError, match="at least 20"):
+        bootstrap_cox(make_cohort(), n_bootstrap=10)
+    with pytest.raises(ValueError, match="At least 60 patients"):
+        bootstrap_cox(make_cohort(30), n_bootstrap=20)
