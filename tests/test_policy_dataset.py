@@ -3,7 +3,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from ma.policy_quality import assess_record, audit_policy_sources, source_tier
+from ma.policy_quality import (
+    assess_record, audit_policy_sources, source_tier, validate_policy_datasets,
+)
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 
@@ -65,3 +67,32 @@ def test_full_policy_audit_keeps_all_claims_unverified_and_exposes_threshold_typ
         "official_threshold_range", "teaching_proxy", "no_fixed_threshold",
     }
     assert queue["metadata_complete"].any()
+
+
+def test_production_policy_datasets_pass_runtime_validation():
+    validate_policy_datasets(read("hta_markets.csv"), read("thresholds.csv"))
+
+
+def test_runtime_validation_rejects_verified_rows_without_primary_provenance():
+    markets = read("hta_markets.csv")
+    thresholds = read("thresholds.csv")
+    thresholds.loc[thresholds["market"] == "England (NICE)", "source_url"] = ""
+    try:
+        validate_policy_datasets(markets, thresholds)
+    except ValueError as exc:
+        assert "verified without complete primary-source provenance" in str(exc)
+    else:
+        raise AssertionError("Invalid verified threshold row should be rejected")
+
+
+def test_runtime_validation_rejects_numeric_bounds_for_no_threshold_market():
+    markets = read("hta_markets.csv")
+    thresholds = read("thresholds.csv")
+    thresholds.loc[thresholds["market"] == "Germany (G-BA)", "low"] = "20000"
+    thresholds.loc[thresholds["market"] == "Germany (G-BA)", "high"] = "30000"
+    try:
+        validate_policy_datasets(markets, thresholds)
+    except ValueError as exc:
+        assert "no fixed threshold" in str(exc)
+    else:
+        raise AssertionError("No-fixed-threshold market must not carry numeric bounds")
