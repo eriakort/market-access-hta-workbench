@@ -45,6 +45,7 @@ class Patient:
     prior_event: bool
     visits: int
     frailty: float
+    competing_event_day: int | None = None
 
 
 def _draw_event(rng: random.Random, entry: int, rx: int | None, hazard: float,
@@ -76,9 +77,21 @@ def make_cohort(n: int = 2400, seed: int = 20261209) -> list[Patient]:
                   + (0.25 if prior_event else 0.0))
         rx = dx_day + rng.randint(20, 260) if rng.random() < 0.10 + 0.50 * frailty else None
         event_day = _draw_event(rng, dx_day, rx, hazard, 0.70)
-        # A patient who has the event before their first prescription never
+        # Simulate non-MACE death as a competing event. If death occurs first,
+        # the later MACE cannot occur; retain the death date for CIF analyses.
+        death_hazard = (0.008 + 0.025 * frailty + (0.035 if age >= 70 else 0.0)
+                        + (0.04 if prior_cvd else 0.0))
+        death_time = dx_day + rng.expovariate(death_hazard / YEAR)
+        competing_event_day = int(round(death_time)) if death_time <= ADMIN_END else None
+        if (competing_event_day is not None and event_day is not None
+                and competing_event_day < event_day):
+            event_day = None
+        # A patient who has an event before their first prescription never
         # becomes a user: only survivors of the wait reach treatment.
-        if rx is not None and event_day is not None and event_day <= rx:
+        if rx is not None and (
+            (event_day is not None and event_day <= rx)
+            or (competing_event_day is not None and competing_event_day <= rx)
+        ):
             rx = None
         gap = None
         if rng.random() < 0.10 + 0.25 * frailty:
@@ -91,6 +104,7 @@ def make_cohort(n: int = 2400, seed: int = 20261209) -> list[Patient]:
             pid=pid, dx_day=dx_day, rx_day=rx, alt_day=alt_day, event_day=event_day,
             end_day=int(end_day), gap=gap, age=age, female=rng.random() < 0.5, hba1c=hba1c,
             prior_cvd=prior_cvd, prior_event=prior_event, visits=visits, frailty=frailty,
+            competing_event_day=competing_event_day,
         ))
     return out
 
