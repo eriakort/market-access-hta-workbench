@@ -81,6 +81,7 @@ class CoxResult:
     functional_form_diagnostics: tuple[CoxFunctionalFormDiagnostic, ...]
     influence_diagnostics: tuple[CoxInfluenceDiagnostic, ...]
     residual_diagnostics: CoxResidualDiagnostic
+    calibration: tuple[CoxCalibrationGroup, ...]
     converged: bool
     iterations: int
     warnings: tuple[str, ...]
