@@ -10,6 +10,7 @@ from ma.rwe_bootstrap import bootstrap_aipw, bootstrap_ipcw
 from ma.rwe_heterogeneity import analyse_subgroup_heterogeneity
 from ma.rwe_interactions import analyse_aipw_interactions
 from ma.rwe_survival import analyse_survival
+from ma.rwe_cox import analyse_cox
 from ma.rwe_protocol import (
     ASSIGNMENT_OPTIONS, TIME_ZERO_OPTIONS, CONTRAST_OPTIONS, ANALYSIS_OPTIONS,
     CONFOUNDING_OPTIONS, ADHERENCE_OPTIONS, COMPETING_OPTIONS, MISSING_OPTIONS,
@@ -489,6 +490,41 @@ def render(go_to=None):
             mime="application/json",
         )
         st.caption("A high score only means the selected fields passed these limited checks. Confirm clinical relevance, causal assumptions, estimand attributes, diagnostics, and analysis details with expert review.")
+
+
+    section_title("15", "Covariate-adjusted survival: Cox proportional hazards",
+                  "Estimate adjusted hazard ratios alongside Kaplan–Meier curves. Review the exploratory Schoenfeld-residual time-trend screen before interpreting the model.")
+    try:
+        cox = analyse_cox(cohort)
+        treatment_cox = cox.coefficients[0]
+        a, b, c = st.columns(3)
+        a.markdown(tile_html("Adjusted treatment HR", f"{treatment_cox.hazard_ratio:.2f}",
+                             f"95% CI {treatment_cox.ci_lower:.2f}–{treatment_cox.ci_upper:.2f}"))
+        b.markdown(tile_html("Observed events", f"{cox.events:,}", f"Eligible patients: {cox.n:,}"))
+        c.markdown(tile_html("Model fit", "Converged" if cox.converged else "Not converged",
+                             f"Newton iterations: {cox.iterations}",
+                             tone="positive" if cox.converged else "negative"))
+        st.markdown("**Adjusted hazard ratios**")
+        st.dataframe([{
+            "Covariate": item.covariate,
+            "Hazard ratio": item.hazard_ratio,
+            "95% CI lower": item.ci_lower,
+            "95% CI upper": item.ci_upper,
+            "Standard error (log HR)": item.standard_error,
+            "Wald p-value": item.p_value,
+        } for item in cox.coefficients], use_container_width=True, hide_index=True)
+        st.markdown("**Exploratory proportional-hazards diagnostic**")
+        st.caption("A residual-versus-log-time correlation screen; p<0.05 is a flag to investigate, not a definitive PH test.")
+        st.dataframe([{
+            "Covariate": item.covariate,
+            "Residual/time correlation": item.residual_time_correlation,
+            "Screen p-value": item.p_value,
+            "Flag": "Investigate" if item.possible_violation else "No flag",
+        } for item in cox.diagnostics], use_container_width=True, hide_index=True)
+        for warning in cox.warnings:
+            st.warning(warning)
+    except ValueError as exc:
+        st.error(f"Adjusted Cox analysis could not be estimated: {exc}")
 
     with st.expander("Why the cohort behaves this way"):
         st.markdown(
