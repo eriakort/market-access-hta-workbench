@@ -16,24 +16,28 @@ STATUSES = ["needs review", "verified", "not verified"]
 
 
 def _items(frame):
+    def value(row, column, default=""):
+        raw = row.get(column, default)
+        return default if pd.isna(raw) else str(raw).strip()
+
     rows = []
     for index, row in frame.iterrows():
-        if not any(str(row.get(col, "") or "").strip() for col in COLUMNS):
+        if not any(value(row, col) for col in COLUMNS):
             continue
         rows.append(EvidenceItem(
-            evidence_id=str(row.get("ID", "") or f"E-{index + 1}").strip(),
-            claim=str(row.get("Claim", "") or "").strip(),
-            domain=str(row.get("Domain", "") or "").strip(),
-            population=str(row.get("Population", "") or "").strip(),
-            comparator=str(row.get("Comparator", "") or "").strip(),
-            outcome=str(row.get("Outcome", "") or "").strip(),
-            result=str(row.get("Result", "") or "").strip(),
-            certainty=str(row.get("Certainty", "") or "").strip(),
-            source_title=str(row.get("Source title", "") or "").strip(),
-            source_url=str(row.get("Source URL", "") or "").strip(),
-            publication_date=str(row.get("Publication date", "") or "").strip(),
-            verification_status=str(row.get("Verification status", "needs review") or "needs review").strip(),
-            owner=str(row.get("Owner", "") or "").strip(),
+            evidence_id=value(row, "ID") or f"E-{index + 1}",
+            claim=value(row, "Claim"),
+            domain=value(row, "Domain"),
+            population=value(row, "Population"),
+            comparator=value(row, "Comparator"),
+            outcome=value(row, "Outcome"),
+            result=value(row, "Result"),
+            certainty=value(row, "Certainty"),
+            source_title=value(row, "Source title"),
+            source_url=value(row, "Source URL"),
+            publication_date=value(row, "Publication date"),
+            verification_status=value(row, "Verification status", "needs review") or "needs review",
+            owner=value(row, "Owner"),
         ))
     return rows
 
