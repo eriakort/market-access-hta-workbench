@@ -54,7 +54,7 @@ def assess_record(record, today: date | None = None) -> dict:
         except ValueError:
             date_error = True
 
-    if not url or not title or not raw_date or date_error:
+    if not url or not title or not raw_date or date_error or tier == "unclassified":
         status = "Missing or invalid provenance"
     elif age_days is not None and age_days > STALE_AFTER_DAYS:
         status = "Stale — recheck"
