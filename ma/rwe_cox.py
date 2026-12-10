@@ -426,7 +426,8 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         "Continuous-covariate functional-form checks compare each linear term with a one-degree-of-freedom quadratic alternative using a partial-likelihood ratio test; they are screening diagnostics, not spline modelling or proof of correct functional form.",
         "The patient-level sandwich variance uses Efron-consistent score residuals and an uncorrected large-sample normal approximation; it does not add cluster-robust inference for repeated records or resolve small-sample limitations.",
         "No time-varying covariates, treatment switching, competing-risk estimand, or external validation is implemented.",
-        "Martingale residuals use a Breslow baseline-hazard estimate; deviance residuals and |2| screens are exploratory fit diagnostics, not formal goodness-of-fit tests.",\n        "Fixed-horizon calibration compares predicted net risk with groupwise Kaplan-Meier net risk; competing deaths are censored, so this is not a real-world cumulative-incidence calibration assessment.",
+        "Martingale residuals use a Breslow baseline-hazard estimate; deviance residuals and |2| screens are exploratory fit diagnostics, not formal goodness-of-fit tests.",
+        "Fixed-horizon calibration compares predicted net risk with groupwise Kaplan-Meier net risk; competing deaths are censored, so this is not a real-world cumulative-incidence calibration assessment.",
         "The cohort is synthetic and illustrative, not clinical evidence.",
     ]
     if any(d.possible_violation for d in diagnostics):
