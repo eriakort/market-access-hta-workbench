@@ -60,7 +60,11 @@ def _rows(cohort: list[Patient]) -> list[tuple[float, int, np.ndarray]]:
             continue
         if p.event_day is not None and p.event_day < index:
             continue
+        if p.competing_event_day is not None and p.competing_event_day <= index:
+            continue
         censor_day = min(float(ADMIN_END), float(p.end_day), index + YEAR)
+        if p.competing_event_day is not None:
+            censor_day = min(censor_day, float(p.competing_event_day))
         if p.gap:
             gap_start, gap_end = p.gap
             if gap_start <= index < gap_end:
@@ -69,7 +73,9 @@ def _rows(cohort: list[Patient]) -> list[tuple[float, int, np.ndarray]]:
                 censor_day = min(censor_day, float(gap_start))
         if censor_day <= index:
             continue
-        event = int(p.event_day is not None and index <= p.event_day <= censor_day)
+        event = int(p.event_day is not None and index <= p.event_day <= censor_day
+                    and (p.competing_event_day is None
+                         or p.event_day < p.competing_event_day))
         stop = float(p.event_day) - index if event else censor_day - index
         if stop <= 0:
             continue

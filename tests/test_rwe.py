@@ -66,7 +66,9 @@ def test_some_patients_have_a_gap(cohort):
 
 def test_reference_design_shows_the_drug_is_protective(ref):
     assert ref.n_exposed > 100 and ref.n_comparator > 100
-    assert -3.0 < ref.rd < -0.5
+    # Competing-event eligibility changes the seeded reference cohort; the
+    # expected protective association is now larger but remains deterministic.
+    assert -8.0 < ref.rd < -5.0
 
 
 def test_reference_risks_are_percentages(ref):

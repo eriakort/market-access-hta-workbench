@@ -1,8 +1,10 @@
 """Tests for covariate-adjusted Cox modelling."""
+from dataclasses import replace
+
 import pytest
 
 from ma.rwe import make_cohort
-from ma.rwe_cox import analyse_cox
+from ma.rwe_cox import analyse_cox, _rows
 
 
 def test_cox_model_is_reproducible_and_returns_adjusted_hazard_ratios():
@@ -41,3 +43,14 @@ def test_cox_model_rejects_too_few_events():
 def test_cox_model_rejects_nonconvergence():
     with pytest.raises(ValueError, match="did not converge"):
         analyse_cox(make_cohort(), max_iterations=0)
+
+
+
+def test_competing_death_is_censored_at_death_time_for_cause_specific_cox():
+    patient = next(p for p in make_cohort() if p.rx_day is not None and not p.prior_event)
+    changed = replace(patient, event_day=None, competing_event_day=patient.rx_day + 20,
+                      end_day=730, gap=None)
+    rows = _rows([changed])
+    assert len(rows) == 1
+    assert rows[0][0] == 20.0
+    assert rows[0][1] == 0

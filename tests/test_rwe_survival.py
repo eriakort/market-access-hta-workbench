@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 
 from ma.rwe import make_cohort
-from ma.rwe_survival import analyse_survival, _kaplan_meier
+from ma.rwe_survival import analyse_survival, _kaplan_meier, _patient_rows
 
 
 def test_survival_analysis_is_reproducible_and_reports_both_arms():
@@ -48,3 +48,12 @@ def test_gap_at_index_excludes_patient_from_risk_set():
     changed = replace(patient, gap=(patient.rx_day, patient.rx_day + 60))
     result = analyse_survival([changed] + [p for p in cohort if p.pid != patient.pid])
     assert result.treated.n <= sum(1 for p in cohort if p.rx_day is not None and not p.prior_event)
+
+
+
+def test_competing_death_is_censored_at_death_time_for_kaplan_meier():
+    patient = next(p for p in make_cohort() if p.rx_day is not None and not p.prior_event)
+    changed = replace(patient, event_day=None, competing_event_day=patient.rx_day + 20,
+                      end_day=730, gap=None)
+    rows = _patient_rows([changed])
+    assert rows == [(1, 20.0, 0)]
