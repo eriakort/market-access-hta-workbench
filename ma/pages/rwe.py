@@ -618,6 +618,12 @@ def render(go_to=None):
             f"competing deaths={fine_gray.competing_deaths:,}; censored={fine_gray.censored:,}. "
             f"Treatment Wald p-value: {fine_gray.treatment_p_value:.4g}."
         )
+        st.caption(
+            f"Event support by treatment arm — MACE: treated {fine_gray.treatment_mace_events:,}, "
+            f"comparator {fine_gray.comparator_mace_events:,}; "
+            f"descriptive MACE events per coefficient: {fine_gray.events_per_parameter:.1f}; "
+            f"information-matrix condition number: {fine_gray.information_condition_number:.2g}."
+        )
         st.info(
             "The subdistribution hazard ratio is not a risk ratio and is not the cause-specific hazard ratio. "
             "Read it alongside the absolute Aalen–Johansen cumulative-incidence curves above."
