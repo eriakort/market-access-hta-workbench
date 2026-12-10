@@ -106,6 +106,7 @@ def assess_protocol(protocol: TrialProtocol) -> ProtocolAssessment:
     """Assess completeness and internal consistency of a target-trial protocol."""
     findings: list[ProtocolFinding] = []
     required = {
+        "Protocol title": protocol.title,
         "Target population": protocol.target_population,
         "Inclusion criteria": protocol.inclusion_criteria,
         "Exclusion criteria": protocol.exclusion_criteria,
@@ -178,7 +179,6 @@ def assess_protocol(protocol: TrialProtocol) -> ProtocolAssessment:
             "Name the estimator, covariate set, variance method, diagnostics, and sensitivity analyses.",
         ))
 
-    weights = {"critical": 0, "warning": 1, "info": 2}
     score = max(0, min(100, 100 - sum(30 if f.severity == "critical" else 12 if f.severity == "warning" else 3
                                       for f in findings)))
     estimand = (
