@@ -83,6 +83,24 @@ class CoxCalibrationSummary:
 
 
 @dataclass(frozen=True)
+class CoxTimeVaryingEstimate:
+    day: int
+    hazard_ratio: float
+    ci_lower: float
+    ci_upper: float
+
+
+@dataclass(frozen=True)
+class CoxTimeVaryingResult:
+    interaction_coefficient: float
+    interaction_standard_error: float
+    likelihood_ratio_statistic: float
+    p_value: float
+    possible_time_varying_effect: bool
+    estimates: tuple[CoxTimeVaryingEstimate, ...]
+
+
+@dataclass(frozen=True)
 class CoxResult:
     n: int
     events: int
@@ -93,6 +111,7 @@ class CoxResult:
     residual_diagnostics: CoxResidualDiagnostic
     calibration: tuple[CoxCalibrationGroup, ...]
     calibration_summary: CoxCalibrationSummary
+    time_varying_treatment: CoxTimeVaryingResult
     converged: bool
     iterations: int
     warnings: tuple[str, ...]
@@ -238,6 +257,105 @@ def _functional_form_diagnostics(times: np.ndarray, events: np.ndarray,
     return tuple(diagnostics)
 
 
+def _time_varying_treatment_likelihood(beta: np.ndarray, times: np.ndarray,
+                                          events: np.ndarray, x: np.ndarray
+                                          ) -> tuple[float, np.ndarray, np.ndarray]:
+    """Efron Cox partial likelihood with treatment-by-log-time interaction."""
+    width = x.shape[1] + 1
+    loglik = 0.0
+    gradient = np.zeros(width)
+    information = np.zeros((width, width))
+    for time in np.unique(times[events == 1]):
+        event_mask = (times == time) & (events == 1)
+        risk_mask = times >= time
+        log_time = log(float(time) + 1.0)
+        z = np.column_stack((x, x[:, 0] * log_time))
+        eta = np.clip(z @ beta, -40.0, 40.0)
+        risk = np.exp(eta)
+        d = int(event_mask.sum())
+        event_z = z[event_mask]
+        loglik += float(np.sum(eta[event_mask]))
+        gradient += event_z.sum(axis=0)
+        s0 = float(risk[risk_mask].sum())
+        s1 = (risk[risk_mask, None] * z[risk_mask]).sum(axis=0)
+        s2 = np.einsum("i,ij,ik->jk", risk[risk_mask], z[risk_mask], z[risk_mask])
+        e0 = float(risk[event_mask].sum())
+        e1 = (risk[event_mask, None] * event_z).sum(axis=0)
+        e2 = np.einsum("i,ij,ik->jk", risk[event_mask], event_z, event_z)
+        for tied_index in range(d):
+            fraction = tied_index / d
+            denominator = s0 - fraction * e0
+            mean = (s1 - fraction * e1) / denominator
+            second = (s2 - fraction * e2) / denominator
+            loglik -= log(denominator)
+            gradient -= mean
+            information += second - np.outer(mean, mean)
+    return loglik, gradient, information
+
+
+def _time_varying_treatment_sensitivity(times: np.ndarray, events: np.ndarray,
+                                       x: np.ndarray, proportional_loglik: float
+                                       ) -> CoxTimeVaryingResult:
+    """Fit one prespecified treatment-by-log(time+1) interaction."""
+    beta = np.zeros(x.shape[1] + 1)
+    converged = False
+    for _ in range(100):
+        _, gradient, information = _time_varying_treatment_likelihood(
+            beta, times, events, x
+        )
+        try:
+            step = np.linalg.solve(information, gradient)
+        except np.linalg.LinAlgError as exc:
+            raise ValueError("Time-varying treatment sensitivity model is singular.") from exc
+        old_ll = _time_varying_treatment_likelihood(beta, times, events, x)[0]
+        scale = 1.0
+        candidate = beta.copy()
+        while scale > 1e-7:
+            candidate = beta + scale * step
+            if _time_varying_treatment_likelihood(candidate, times, events, x)[0] >= old_ll - 1e-10:
+                break
+            scale *= 0.5
+        beta = candidate
+        if np.max(np.abs(scale * step)) < 1e-7:
+            converged = True
+            break
+    if not converged:
+        raise ValueError("Time-varying treatment sensitivity model did not converge.")
+    extended_ll, _, information = _time_varying_treatment_likelihood(
+        beta, times, events, x
+    )
+    try:
+        covariance = np.linalg.inv(information)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError("Time-varying treatment sensitivity variance is singular.") from exc
+    variance = float(covariance[-1, -1])
+    if not np.isfinite(variance) or variance <= 0:
+        raise ValueError("Time-varying treatment interaction variance is invalid.")
+    statistic = max(0.0, 2.0 * (extended_ll - proportional_loglik))
+    p_value = float(erfc(sqrt(statistic / 2.0)))
+    estimates = []
+    for day in (90, 180, 365):
+        contrast = np.zeros(len(beta))
+        contrast[0] = 1.0
+        contrast[-1] = log(float(day) + 1.0)
+        log_hr = float(contrast @ beta)
+        se = sqrt(max(0.0, float(contrast @ covariance @ contrast)))
+        estimates.append(CoxTimeVaryingEstimate(
+            day=day,
+            hazard_ratio=exp(float(np.clip(log_hr, -40.0, 40.0))),
+            ci_lower=exp(float(np.clip(log_hr - 1.96 * se, -40.0, 40.0))),
+            ci_upper=exp(float(np.clip(log_hr + 1.96 * se, -40.0, 40.0))),
+        ))
+    return CoxTimeVaryingResult(
+        interaction_coefficient=float(beta[-1]),
+        interaction_standard_error=sqrt(variance),
+        likelihood_ratio_statistic=float(statistic),
+        p_value=p_value,
+        possible_time_varying_effect=bool(p_value < 0.05),
+        estimates=tuple(estimates),
+    )
+
+
 def _score_residuals(beta: np.ndarray, times: np.ndarray, events: np.ndarray,
                     x: np.ndarray) -> np.ndarray:
     """Return patient-level score residuals using Efron tie handling."""
@@ -350,6 +468,9 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         raise ValueError("Cox model did not converge; inspect sparse covariate patterns and proportional-hazards assumptions.")
     linear_loglik, _, information = _likelihood(beta, times, events, x)
     functional_form_diagnostics = _functional_form_diagnostics(
+        times, events, x, linear_loglik
+    )
+    time_varying_treatment = _time_varying_treatment_sensitivity(
         times, events, x, linear_loglik
     )
     try:
@@ -526,8 +647,11 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
         "Martingale residuals use a Breslow baseline-hazard estimate; deviance residuals and |2| screens are exploratory fit diagnostics, not formal goodness-of-fit tests.",
         "Fixed-horizon calibration compares predicted net risk with groupwise Kaplan-Meier net risk; competing deaths are censored, so this is not a real-world cumulative-incidence calibration assessment.",
         "Calibration-in-the-large and calibration slope are apparent, in-sample diagnostics; the slope uses a Cox model with the original linear predictor as its sole covariate and is not optimism-corrected or externally validated.",
+        "The treatment time-varying sensitivity adds one treatment-by-log(time+1) interaction; its time-specific hazard ratios are model-based and conditional, not causal effects or a replacement for a prespecified primary model.",
         "The cohort is synthetic and illustrative, not clinical evidence.",
     ]
+    if time_varying_treatment.possible_time_varying_effect:
+        warnings.append("The one-degree-of-freedom treatment-by-log-time sensitivity is flagged (p<0.05); interpret time-specific hazard ratios cautiously and consider a prespecified time-varying estimand.")
     if any(d.possible_violation for d in diagnostics):
         warnings.append("At least one residual-time trend screen is flagged (p<0.05); investigate proportional-hazards violations and consider time-varying effects.")
     if any(d.flagged_records for d in influence_diagnostics):
@@ -537,7 +661,7 @@ def analyse_cox(cohort: list[Patient] | None = None, max_iterations: int = 100) 
     return CoxResult(len(rows), event_count, tuple(coefficients), tuple(diagnostics),
                      functional_form_diagnostics, influence_diagnostics,
                      residual_diagnostics, tuple(calibration), calibration_summary,
-                     converged, iterations, tuple(warnings))
+                     time_varying_treatment, converged, iterations, tuple(warnings))
 
 
 def bootstrap_cox(
