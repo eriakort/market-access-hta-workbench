@@ -140,3 +140,41 @@ def test_fine_gray_time_varying_treatment_validates_cohort_size():
 
     with pytest.raises(ValueError, match="60 eligible"):
         analyse_fine_gray_time_varying_treatment(make_cohort(10))
+
+
+
+def test_fine_gray_influence_diagnostics_are_deterministic_and_bounded():
+    import math
+
+    first = analyse_fine_gray(make_cohort())
+    second = analyse_fine_gray(make_cohort())
+    assert first.influence_diagnostics == second.influence_diagnostics
+    assert len(first.influence_diagnostics) == len(first.coefficients) == 6
+    assert all(item.maximum_absolute_dfbeta >= 0 for item in first.influence_diagnostics)
+    assert all(math.isfinite(item.maximum_absolute_dfbeta)
+               for item in first.influence_diagnostics)
+    assert all(item.flagged_records >= 0 for item in first.influence_diagnostics)
+    assert all(item.screening_threshold == pytest.approx(2 / first.n ** 0.5)
+               for item in first.influence_diagnostics)
+    if any(item.flagged_records for item in first.influence_diagnostics):
+        assert any("DFBETA" in warning for warning in first.warnings)
+
+
+def test_fine_gray_patient_score_residuals_sum_to_partial_likelihood_score():
+    import numpy as np
+    from ma.rwe_fine_gray import (
+        _censor_survival, _likelihood, _rows, _score_residuals,
+    )
+
+    rows = _rows(make_cohort())
+    times = np.asarray([row[0] for row in rows], dtype=float)
+    status = np.asarray([row[1] for row in rows], dtype=int)
+    x = np.vstack([row[2] for row in rows])
+    censor_g = _censor_survival(times, status)
+    censor_times = sorted(censor_g)
+    beta = np.zeros(x.shape[1])
+    score = _score_residuals(beta, times, status, x, censor_times, censor_g)
+    expected = _likelihood(beta, times, status, x, censor_times, censor_g)[1]
+    assert score.shape == x.shape
+    assert np.all(np.isfinite(score))
+    assert np.sum(score, axis=0) == pytest.approx(expected)
