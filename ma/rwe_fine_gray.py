@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import erfc, exp, log, sqrt
+import random
 
 import numpy as np
 
@@ -213,4 +214,64 @@ def analyse_fine_gray(cohort: list[Patient] | None = None,
         treatment.subdistribution_hazard_ratio, treatment.ci_lower,
         treatment.ci_upper, treatment.p_value, converged, iterations,
         tuple(warnings),
+    )
+
+
+
+@dataclass(frozen=True)
+class FineGrayBootstrapResult:
+    estimate: float
+    standard_error_log_sahr: float
+    ci_lower: float
+    ci_upper: float
+    requested_replicates: int
+    successful_replicates: int
+    failed_replicates: int
+
+
+def bootstrap_fine_gray(
+    cohort: list[Patient],
+    n_bootstrap: int = 100,
+    seed: int = 20261213,
+) -> FineGrayBootstrapResult:
+    """Patient-level percentile bootstrap for the adjusted treatment sHR.
+
+    Resamples patients (not person-period rows), refits the full model including
+    its censoring-survival weights, and forms percentile limits on the log-sHR
+    scale. The standard error is the sample SD of bootstrap log-sHR estimates.
+    """
+    if n_bootstrap < 20:
+        raise ValueError("n_bootstrap must be at least 20.")
+    if len(cohort) < 60:
+        raise ValueError("At least 60 patients are required for Fine–Gray bootstrap inference.")
+    estimate = analyse_fine_gray(cohort).treatment_sahr
+    if not np.isfinite(estimate) or estimate <= 0:
+        raise ValueError("The Fine–Gray treatment estimate is invalid.")
+    rng = random.Random(seed)
+    log_estimates: list[float] = []
+    for _ in range(n_bootstrap):
+        sample = [cohort[rng.randrange(len(cohort))] for _ in cohort]
+        try:
+            value = float(analyse_fine_gray(sample).treatment_sahr)
+            if np.isfinite(value) and value > 0:
+                log_estimates.append(log(value))
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError):
+            continue
+    minimum = max(20, int(np.ceil(0.8 * n_bootstrap)))
+    if len(log_estimates) < minimum:
+        raise ValueError(
+            f"Only {len(log_estimates)} of {n_bootstrap} Fine–Gray bootstrap replicates "
+            f"were estimable; at least {minimum} are required. Review arm sizes, "
+            "event support, and model stability."
+        )
+    draws = np.asarray(log_estimates, dtype=float)
+    lower, upper = np.quantile(draws, [0.025, 0.975])
+    return FineGrayBootstrapResult(
+        estimate=float(estimate),
+        standard_error_log_sahr=float(np.std(draws, ddof=1)),
+        ci_lower=float(np.exp(lower)),
+        ci_upper=float(np.exp(upper)),
+        requested_replicates=n_bootstrap,
+        successful_replicates=len(log_estimates),
+        failed_replicates=n_bootstrap - len(log_estimates),
     )
