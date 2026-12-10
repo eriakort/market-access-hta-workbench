@@ -122,6 +122,64 @@ def audit_policy_sources(markets: pd.DataFrame, thresholds: pd.DataFrame,
     return pd.DataFrame(rows)
 
 
+def validate_policy_datasets(markets: pd.DataFrame, thresholds: pd.DataFrame,
+                             today: date | None = None) -> None:
+    """Fail fast when the policy CSVs contradict their own provenance metadata."""
+    today = today or date.today()
+    market_required = {
+        "market", "obesity_reimbursement_status", "source_title", "source_url",
+        "last_verified", "verified",
+    }
+    threshold_required = {
+        "market", "low", "high", "currency", "note", "benchmark_type",
+        "source_title", "source_url", "last_verified", "verified",
+    }
+    for name, frame, required in (
+        ("hta_markets.csv", markets, market_required),
+        ("thresholds.csv", thresholds, threshold_required),
+    ):
+        missing = required - set(frame.columns)
+        if missing:
+            raise ValueError(f"{name}: missing required columns {sorted(missing)}")
+        if frame["market"].duplicated().any():
+            raise ValueError(f"{name}: market rows must be unique")
+        invalid_status = set(frame["verified"].astype(str).str.lower()) - VALID_VERIFICATION
+        if invalid_status:
+            raise ValueError(f"{name}: invalid verification status {sorted(invalid_status)}")
+        for record in frame.fillna("").to_dict("records"):
+            checked = assess_record(record, today=today)
+            status = str(record.get("verified", "")).lower()
+            if status == "yes" and (
+                not checked["metadata_complete"] or checked["source_tier"] != "primary"
+            ):
+                raise ValueError(
+                    f"{name}: {record.get('market', 'unknown')} is marked verified "
+                    "without complete primary-source provenance"
+                )
+    allowed_types = {
+        "official_threshold_range", "illustrative_nonbinding", "teaching_proxy",
+        "informal_nonbinding_reference", "no_fixed_threshold", "reference_points",
+    }
+    invalid_types = set(thresholds["benchmark_type"]) - allowed_types
+    if invalid_types:
+        raise ValueError(f"thresholds.csv: unknown benchmark_type {sorted(invalid_types)}")
+    for record in thresholds.to_dict("records"):
+        low, high = str(record.get("low", "")).strip(), str(record.get("high", "")).strip()
+        if bool(low) != bool(high):
+            raise ValueError(f"thresholds.csv: {record['market']} must provide both low and high or neither")
+        if low:
+            try:
+                if float(low) < 0 or float(high) < float(low):
+                    raise ValueError
+            except ValueError:
+                raise ValueError(f"thresholds.csv: invalid range for {record['market']}") from None
+        if record["benchmark_type"] == "no_fixed_threshold" and (low or high):
+            raise ValueError(
+                f"thresholds.csv: {record['market']} is classified as no fixed threshold but has numeric bounds"
+            )
+        if record["benchmark_type"] == "teaching_proxy" and record["verified"] == "yes":
+            raise ValueError("thresholds.csv: a teaching proxy cannot be marked fully verified")
+
 def review_summary(queue: pd.DataFrame) -> dict[str, int]:
     """Counts for the policy-quality dashboard; claim verification remains manual."""
     if queue.empty:
