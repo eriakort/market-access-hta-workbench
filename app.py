@@ -726,6 +726,54 @@ elif module == "training":
     )
     st.session_state["model_language"] = lang
     st.caption(f"Exercises below will show examples and tasks for **{lang}**.")
+    # ----- Downloadable starter templates -----
+    st.markdown("---")
+    st.subheader("Download starter template")
+    lang = st.session_state.get("model_language", "R")
+    template_map = {
+        "R": ("templates/markov_skeleton.R", "markov_skeleton.R", "text/plain"),
+        "Python": ("templates/markov_skeleton.py", "markov_skeleton.py", "text/plain"),
+        "Excel / VBA": ("templates/markov_skeleton.xlsx", "markov_skeleton.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    }
+    path, filename, mime = template_map.get(lang, template_map["R"])
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        st.download_button(
+            label=f"Download {lang} Markov skeleton",
+            data=data,
+            file_name=filename,
+            mime=mime,
+            key=f"dl_{lang}"
+        )
+        st.caption("Teaching template with comments. Replace the example numbers with your trial data.")
+    except FileNotFoundError:
+        st.warning("Template file not found. Make sure the templates/ folder is present.")
+
+    # ----- Downloadable starter templates -----
+    st.markdown("---")
+    st.subheader("Download starter template")
+    lang = st.session_state.get("model_language", "R")
+    template_map = {
+        "R": ("templates/markov_skeleton.R", "markov_skeleton.R", "text/plain"),
+        "Python": ("templates/markov_skeleton.py", "markov_skeleton.py", "text/plain"),
+        "Excel / VBA": ("templates/markov_skeleton.xlsx", "markov_skeleton.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    }
+    path, filename, mime = template_map.get(lang, template_map["R"])
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        st.download_button(
+            label=f"Download {lang} Markov skeleton",
+            data=data,
+            file_name=filename,
+            mime=mime,
+            key=f"dl_{lang}"
+        )
+        st.caption("Teaching template with comments. Replace the example numbers with your trial data.")
+    except FileNotFoundError:
+        st.warning("Template file not found. Make sure the templates/ folder is present.")
+
 
 
     # Progress tracking (persistent)
