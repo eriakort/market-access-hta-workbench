@@ -33,8 +33,10 @@ def render():
     horizon = st.slider("Model horizon (years)", 1, 10, 5, key="portfolio_horizon")
     discount = st.slider("Annual discount rate (%)", 0.0, 15.0, 3.0, 0.5, key="portfolio_discount") / 100
     section_title("1", "Market assumptions", "Add, remove or edit markets. Each market retains its own currency.")
+    defaults = DEFAULTS.copy()
+    defaults["Launch year"] = defaults["Launch year"].clip(upper=horizon)
     edited = st.data_editor(
-        DEFAULTS, num_rows="dynamic", hide_index=True, use_container_width=True,
+        defaults, num_rows="dynamic", hide_index=True, use_container_width=True,
         key="portfolio_market_inputs",
         column_config={
             "Market": st.column_config.TextColumn(required=True),
