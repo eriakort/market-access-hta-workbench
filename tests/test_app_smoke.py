@@ -17,6 +17,8 @@ def authenticated_test_session(monkeypatch):
     """Use a deterministic fake account; production auth remains enforced."""
     def fake_authenticated_user():
         progress = empty_progress()
+        progress["training"] = set()
+        progress["entry"] = set()
         progress["academy_completed"] = set()
         st.session_state["ma_data_owner"] = "00000000-0000-0000-0000-000000000001"
         st.session_state["persistent_progress"] = progress
