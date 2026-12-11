@@ -117,7 +117,7 @@ def assess_objections(
             ))
         if item.status in ("Accepted", "Closed") and not item.resolution_note.strip():
             findings.append(ObjectionFinding(
-                "missing-resolution", "moderate", oid,
+                "missing-resolution", "high", oid,
                 "A resolved item has no decision or resolution rationale.",
                 "Record who accepted or closed the item and why.",
             ))
