@@ -300,9 +300,11 @@ def require_authenticated_user() -> dict | None:
     user_id = user["id"]
     previous_owner = st.session_state.get("ma_data_owner")
     if previous_owner != user_id:
-        for key in ("persistent_progress", "academy_completed",
-                    "heor_project_workspaces", "heor_project_workspaces_saved"):
-            st.session_state.pop(key, None)
+        # A Streamlit session must never carry another account's unsaved data.
+        for key in list(st.session_state.keys()):
+            if key not in (SESSION_KEY, "module_labels"):
+                st.session_state.pop(key, None)
+        st.session_state["model_language"] = "R"
         st.session_state["ma_data_owner"] = user_id
         from ma.account_data import load_user_progress, load_project_workspaces
         st.session_state["persistent_progress"] = load_user_progress()
