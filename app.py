@@ -5,37 +5,7 @@ import plotly.express as px
 from datetime import date
 from pathlib import Path
 
-# ---------- Persistent progress tracking ----------
-import json
-from pathlib import Path
-
-PROGRESS_FILE = Path(__file__).parent / "data" / "user_progress.json"
-
-def load_progress():
-    """Load completed stages from disk. Returns dict of sets."""
-    if not PROGRESS_FILE.exists():
-        return {"training": set(), "entry": set()}
-    try:
-        data = json.loads(PROGRESS_FILE.read_text())
-        return {
-            "training": set(data.get("training", [])),
-            "entry": set(data.get("entry", [])),
-        }
-    except Exception:
-        return {"training": set(), "entry": set()}
-
-def save_progress(progress):
-    """Save completed stages to disk."""
-    PROGRESS_FILE.parent.mkdir(exist_ok=True)
-    data = {
-        "training": sorted(progress.get("training", set())),
-        "entry": sorted(progress.get("entry", set())),
-    }
-    PROGRESS_FILE.write_text(json.dumps(data, indent=2))
-
-# Load once at startup
-if "persistent_progress" not in st.session_state:
-    st.session_state["persistent_progress"] = load_progress()
+# User progress is loaded from the signed-in account after the auth gate.
 
 # ---------- Modeling language preference ----------
 if "model_language" not in st.session_state:
@@ -757,6 +727,19 @@ MODULE_LABELS = {
 MODULES = {key: MODULE_LABELS[key] for _, keys in MODULE_GROUPS for key in keys}
 st.session_state["module_labels"] = MODULE_LABELS
 inject_css(MODULE_GROUPS)
+
+from ma.auth import require_authenticated_user
+from ma.account_data import save_user_progress
+
+authenticated_user = require_authenticated_user()
+
+
+def save_progress(progress):
+    """Persist progress through the current user's JWT and database RLS."""
+    save_user_progress(progress)
+
+
+
 
 
 def go_to(key, mission=None):
@@ -1539,7 +1522,7 @@ elif module == "bigprojects":
 
 elif module == "progress":
     page_header("Learn · My Progress & Catalog", "HEOR vs Market Access skills",
-                "Filter by skill area. Progress is saved locally.")
+                "Filter by skill area. Progress is saved to your signed-in account.")
     progress = st.session_state["persistent_progress"]
 
     # Filter
