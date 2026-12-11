@@ -28,8 +28,9 @@ def diagnostic_strategy(prevalence: float, sensitivity: float, specificity: floa
     p = _probability(prevalence, "prevalence")
     se = _probability(sensitivity, "sensitivity")
     sp = _probability(specificity, "specificity")
-    if min(test_cost, treatment_cost, treatment_qaly_gain, false_positive_qaly_loss) < 0:
-        raise ModelInputError("Costs, QALY gain and false-positive QALY loss cannot be negative.")
+    quantities = np.asarray([test_cost, treatment_cost, treatment_qaly_gain, false_positive_qaly_loss], dtype=float)
+    if not np.all(np.isfinite(quantities)) or np.any(quantities < 0):
+        raise ModelInputError("Costs, QALY gain and false-positive QALY loss must be finite and non-negative.")
     branches = {
         "true_positive": p * se,
         "false_negative": p * (1 - se),
