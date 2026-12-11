@@ -9,7 +9,9 @@ import base64
 import hashlib
 import html
 import json
+import logging
 import os
+import uuid
 import secrets
 import threading
 import time
@@ -23,6 +25,8 @@ import streamlit as st
 DEFAULT_SUPABASE_URL = "https://yhzefqoplunmseuwcwku.supabase.co"
 DEFAULT_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_LaLZJVCagHcuBM2G3ZtFxQ_rzUM_FwS"
 SESSION_KEY = "ma_auth_session"
+_OAUTH_TRANSACTIONS_KEY = "ma_oauth_transactions"
+_LOGGER = logging.getLogger(__name__)
 
 
 class AuthError(RuntimeError):
@@ -156,11 +160,14 @@ def _new_pkce_transaction(flow: str) -> tuple[str, str]:
     state_id = secrets.token_urlsafe(32)
     store = _oauth_transaction_store()
     now = time.time()
+    transaction = {"verifier": verifier, "flow": flow, "expires_at": now + 900}
     with store["lock"]:
         expired = [key for key, value in store["items"].items() if value["expires_at"] <= now]
         for key in expired:
             store["items"].pop(key, None)
-        store["items"][state_id] = {"verifier": verifier, "flow": flow, "expires_at": now + 900}
+        store["items"][state_id] = transaction
+    # Secondary same-session copy; the shared cache remains the primary store.
+    st.session_state.setdefault(_OAUTH_TRANSACTIONS_KEY, {})[state_id] = transaction
     return state_id, verifier
 
 
@@ -168,8 +175,18 @@ def _consume_pkce_transaction(state_id: str) -> dict:
     store = _oauth_transaction_store()
     with store["lock"]:
         transaction = store["items"].pop(state_id, None)
+    session_transactions = st.session_state.get(_OAUTH_TRANSACTIONS_KEY, {})
+    if transaction is None:
+        transaction = session_transactions.pop(state_id, None)
+    else:
+        session_transactions.pop(state_id, None)
     if not transaction or transaction["expires_at"] <= time.time():
-        raise AuthError("The sign-in link expired or was already used. Please try again.")
+        _LOGGER.warning("OAuth transaction unavailable or expired (state omitted)")
+        raise AuthError(
+            "The sign-in callback reached the app, but its temporary PKCE transaction "
+            "is unavailable or expired. This can happen if the app restarted during sign-in. "
+            "Please start Google sign-in again."
+        )
     return transaction
 
 
@@ -375,6 +392,26 @@ def _render_password_update(session: dict) -> None:
             except AuthError as exc:
                 st.error(str(exc))
 
+def _read_oauth_callback_params() -> tuple[str | None, str | None, str | None]:
+    """Read callback values defensively without logging authorization secrets."""
+    try:
+        params = st.query_params
+        code = params.get("code")
+        state_id = params.get("ma_oauth_state")
+        error = params.get("error_description") or params.get("error")
+        error_code = params.get("error_code")
+        if error_code and not error:
+            error = str(error_code)
+        return (
+            str(code) if code else None,
+            str(state_id) if state_id else None,
+            str(error) if error else None,
+        )
+    except Exception:
+        _LOGGER.exception("Unable to read OAuth callback query parameters")
+        return None, None, None
+
+
 def require_authenticated_user() -> dict | None:
     """Render the account gate and return the verified user or session-only guest."""
     if st.session_state.get("ma_guest_mode"):
@@ -386,19 +423,36 @@ def require_authenticated_user() -> dict | None:
         _render_login()
         st.stop()
 
-    code = st.query_params.get("code")
-    state_id = st.query_params.get("ma_oauth_state")
-    callback_error = st.query_params.get("error_description") or st.query_params.get("error")
+    code, state_id, callback_error = _read_oauth_callback_params()
     if callback_error:
-        safe_error = str(callback_error).replace("+", " ")
-        st.error(f"Sign-in could not be completed: {safe_error}. You can try again or continue as a guest.")
+        event_id = uuid.uuid4().hex[:10]
+        _LOGGER.warning("OAuth provider returned an error (event_id=%s)", event_id)
+        safe_error = callback_error.replace("+", " ")[:300]
+        st.error(f"Google sign-in was not completed ({safe_error}). You can retry or continue as a guest.")
+        st.caption(f"Reference: {event_id}")
         st.query_params.clear()
-    if code and state_id:
+    elif code and state_id:
+        event_id = uuid.uuid4().hex[:10]
         try:
             _exchange_oauth_code(code, state_id)
+            st.rerun()
         except AuthError as exc:
-            st.error(f"Social sign-in could not be completed: {exc} You can try again or continue as a guest.")
+            _LOGGER.warning("OAuth callback exchange failed (event_id=%s): %s", event_id, str(exc)[:240])
+            st.error(f"Google sign-in could not be completed: {exc}")
+            st.caption(f"Reference: {event_id}")
             st.query_params.clear()
+        except Exception:
+            _LOGGER.exception("Unexpected OAuth callback failure (event_id=%s)", event_id)
+            st.error("Google sign-in encountered an unexpected application error. Please retry or continue as a guest.")
+            st.caption(f"Reference: {event_id}")
+            st.query_params.clear()
+    elif code or state_id:
+        event_id = uuid.uuid4().hex[:10]
+        missing = "state" if code and not state_id else "authorization code"
+        _LOGGER.warning("Incomplete OAuth callback: missing %s (event_id=%s)", missing, event_id)
+        st.error(f"Google returned an incomplete sign-in callback (missing {missing}). Please start sign-in again.")
+        st.caption(f"Reference: {event_id}")
+        st.query_params.clear()
 
     session = st.session_state.get(SESSION_KEY) or {}
     if session.get("access_token") and int(session.get("expires_at", 0)) <= int(time.time()) + 60:
