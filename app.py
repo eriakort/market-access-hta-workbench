@@ -5,6 +5,38 @@ import plotly.express as px
 from datetime import date
 from pathlib import Path
 
+# ---------- Persistent progress tracking ----------
+import json
+from pathlib import Path
+
+PROGRESS_FILE = Path(__file__).parent / "data" / "user_progress.json"
+
+def load_progress():
+    """Load completed stages from disk. Returns dict of sets."""
+    if not PROGRESS_FILE.exists():
+        return {"training": set(), "entry": set()}
+    try:
+        data = json.loads(PROGRESS_FILE.read_text())
+        return {
+            "training": set(data.get("training", [])),
+            "entry": set(data.get("entry", [])),
+        }
+    except Exception:
+        return {"training": set(), "entry": set()}
+
+def save_progress(progress):
+    """Save completed stages to disk."""
+    PROGRESS_FILE.parent.mkdir(exist_ok=True)
+    data = {
+        "training": sorted(progress.get("training", set())),
+        "entry": sorted(progress.get("entry", set())),
+    }
+    PROGRESS_FILE.write_text(json.dumps(data, indent=2))
+
+# Load once at startup
+if "persistent_progress" not in st.session_state:
+    st.session_state["persistent_progress"] = load_progress()
+
 # ---------- Page Config & Custom CSS ----------
 st.set_page_config(
     page_title="Market Access HTA Workbench",
@@ -528,7 +560,7 @@ from ma.pages import portfolio_scenario as portfolio_scenario_page
 from ma.pages import objection_tracker as objection_tracker_page
 
 MODULE_GROUPS = [
-    ("Learn", ["home", "training", "entrylevel", "missions", "interview", "radar"]),
+    ("Learn", ["home", "training", "entrylevel", "progress", "missions", "interview", "radar"]),
     ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "submission", "country_access", "bim",
                  "forecast", "erp", "launch", "portfolio_scenario"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
@@ -539,6 +571,7 @@ MODULE_LABELS = {
     "home": "Home & learning path",
     "training": "Training path: modeling foundations",
     "entrylevel": "Entry-level track",
+    "progress": "My progress",
     "missions": "Missions",
     "interview": "Interview prep",
     "radar": "Policy radar",
@@ -651,13 +684,12 @@ elif module == "training":
     page_header("Learn · Training Path", "Modeling foundations",
                 "Progressive practical training for new graduates and early-career HEOR. Work through stages using the other modules.")
 
-    # Progress tracking
-    if "training_completed" not in st.session_state:
-        st.session_state["training_completed"] = set()
-    completed = st.session_state["training_completed"]
+    # Progress tracking (persistent)
+    progress = st.session_state["persistent_progress"]
+    completed = progress["training"]
     total_stages = 10
     st.progress(len(completed) / total_stages)
-    st.caption(f"Progress: {len(completed)} / {total_stages} stages completed")
+    st.caption(f"Progress: {len(completed)} / {total_stages} stages completed (saved)")
 
     stage = st.selectbox("Select stage", [
         "1. Foundations — ICER & thresholds",
@@ -738,8 +770,9 @@ Save your notes — this becomes a portfolio piece.""")
         st.write("")
         st.write("")
         if st.button("Mark complete", key=f"complete_{stage[:2]}"):
-            st.session_state["training_completed"].add(stage[:2])
-            st.success("Stage marked complete!")
+            progress["training"].add(stage[:2])
+            save_progress(progress)
+            st.success("Stage marked complete and saved!")
             st.rerun()
         if stage[:2] in completed:
             st.success("✓ Completed")
@@ -840,12 +873,11 @@ elif module == "entrylevel":
     page_header("Learn · Entry-Level Track", "Sharpen day-to-day HEOR skills",
                 "Focused practice for people already in an entry-level HEOR or market access role.")
 
-    if "entry_completed" not in st.session_state:
-        st.session_state["entry_completed"] = set()
-    completed = st.session_state["entry_completed"]
+    progress = st.session_state["persistent_progress"]
+    completed = progress["entry"]
     total = 6
     st.progress(len(completed) / total)
-    st.caption(f"Progress: {len(completed)} / {total} modules completed")
+    st.caption(f"Progress: {len(completed)} / {total} modules completed (saved)")
 
     topic = st.selectbox("Select topic", [
         "1. Adapt an existing model",
@@ -884,11 +916,34 @@ elif module == "entrylevel":
     st.markdown("---")
     notes = st.text_area("Your notes", height=140, key=f"entry_notes_{topic[:1]}")
     if st.button("Mark complete", key=f"entry_complete_{topic[:1]}"):
-        st.session_state["entry_completed"].add(topic[:1])
-        st.success("Module marked complete!")
+        progress["entry"].add(topic[:1])
+        save_progress(progress)
+        st.success("Module marked complete and saved!")
         st.rerun()
     if topic[:1] in completed:
         st.success("✓ Completed")
+
+
+elif module == "progress":
+    page_header("Learn · My Progress", "Track your training",
+                "Persistent progress across sessions (saved locally in data/user_progress.json).")
+    progress = st.session_state["persistent_progress"]
+    t_done = len(progress["training"])
+    e_done = len(progress["entry"])
+    c1, c2 = st.columns(2)
+    with c1:
+        st.metric("Training Path", f"{t_done}/10")
+        st.progress(t_done / 10)
+    with c2:
+        st.metric("Entry-Level Track", f"{e_done}/6")
+        st.progress(e_done / 6)
+    st.write("**Completed training stages:**", ", ".join(sorted(progress["training"])) or "None yet")
+    st.write("**Completed entry-level modules:**", ", ".join(sorted(progress["entry"])) or "None yet")
+    if st.button("Reset all progress"):
+        st.session_state["persistent_progress"] = {"training": set(), "entry": set()}
+        save_progress(st.session_state["persistent_progress"])
+        st.success("Progress reset.")
+        st.rerun()
 
 elif module == "missions":
     page_header("Learn · Missions", "Practice missions",
