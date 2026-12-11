@@ -25,6 +25,8 @@ def load_user_progress() -> dict:
         f"/rest/v1/ma_user_progress?select=payload&user_id=eq.{quote(user_id)}",
     )
     progress = empty_progress()
+    progress["training"] = set()
+    progress["entry"] = set()
     progress["academy_completed"] = set()
     if not rows:
         return progress
