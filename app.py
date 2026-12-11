@@ -37,36 +37,31 @@ def save_progress(progress):
 if "persistent_progress" not in st.session_state:
     st.session_state["persistent_progress"] = load_progress()
 
-# ---------- Training catalog (HEOR vs Market Access) ----------
+# ---------- Training catalog (aligned with craft-based modeling curriculum) ----------
 TRAINING_CATALOG = {
     "training": {
-        "title": "Training Path: Modeling Foundations",
+        "title": "Track A: New Graduate (Modeling Foundations)",
         "category": "HEOR",
-        "description": "Core health economic modeling skills",
+        "description": "Build, fail, and rebuild decision trees and Markov models from first principles and real data.",
         "stages": [
-            ("1", "Foundations — ICER & thresholds", "HEOR"),
-            ("2", "Budget impact basics", "HEOR"),
-            ("3", "Linking CEA and affordability", "HEOR"),
-            ("4", "Multi-market mapping", "Market Access"),
-            ("5", "Assumptions transparency", "HEOR"),
-            ("6", "Core modeling — structure & drivers", "HEOR"),
-            ("7", "Uncertainty & sensitivity practice", "HEOR"),
-            ("8", "Critique a simple model", "HEOR"),
-            ("9", "Communication — 3-minute value story", "Market Access"),
-            ("10", "Capstone sketch", "Market Access"),
+            ("1", "Anatomy of a Decision Model — reconstruct the decision problem", "HEOR"),
+            ("2", "Excel Decision Trees from First Principles", "HEOR"),
+            ("3", "Markov Modeling with Real Trial Data", "HEOR"),
+            ("4", "Probabilistic Sensitivity Analysis & Uncertainty", "HEOR"),
+            ("5", "Capstone — Complete Model with Defense", "HEOR"),
         ]
     },
     "entrylevel": {
-        "title": "Entry-Level Track",
-        "category": "Mixed",
-        "description": "Day-to-day skills for early-career HEOR / Market Access roles",
+        "title": "Track B: Entry-Level Professional",
+        "category": "HEOR",
+        "description": "Move from model builder to model architect: validation, advanced structures, R, BIM, equity, AI validation.",
         "stages": [
-            ("1", "Adapt an existing model", "HEOR"),
-            ("2", "Defend key assumptions", "HEOR"),
-            ("3", "Multi-market price corridor", "Market Access"),
-            ("4", "Quick MEA sketch", "Market Access"),
-            ("5", "Stakeholder communication", "Market Access"),
-            ("6", "Real-case mini review", "HEOR"),
+            ("1", "Model Validation and Audit", "HEOR"),
+            ("2", "Advanced Modeling Structures (DES, ID)", "HEOR"),
+            ("3", "R for HEOR — Reproducible Code", "HEOR"),
+            ("4", "Budget Impact and Affordability", "HEOR"),
+            ("5", "Specialized Methods — Equity / DCEA", "HEOR"),
+            ("6", "AI-Assisted Modeling & Human-in-the-Loop", "HEOR"),
         ]
     }
 }
@@ -726,22 +721,68 @@ elif module == "training":
     st.progress(len(completed) / total_stages)
     st.caption(f"Progress: {len(completed)} / {total_stages} stages completed (saved)")
 
-    stage = st.selectbox("Select stage", [
-        "1. Foundations — ICER & thresholds",
-        "2. Budget impact basics",
-        "3. Linking CEA and affordability",
-        "4. Multi-market mapping",
-        "5. Assumptions transparency",
-        "6. Core modeling — structure & drivers",
-        "7. Uncertainty & sensitivity practice",
-        "8. Critique a simple model",
-        "9. Communication — 3-minute value story",
-        "10. Capstone sketch"
+    stage = st.selectbox("Select module", [
+        "1. Anatomy of a Decision Model",
+        "2. Excel Decision Trees from First Principles",
+        "3. Markov Modeling with Real Trial Data",
+        "4. Probabilistic Sensitivity Analysis & Uncertainty",
+        "5. Capstone — Complete Model with Defense"
     ])
     if stage.startswith("1"):
-        st.subheader("Stage 1: Foundations — ICER & thresholds")
-        st.write("**Task:** Open **Price & ICER**. Set QALYs = 0.7, incremental cost = 18,000. Compare England, Canada, US, Ireland. Note which are cost-effective, borderline or above. Then lower QALYs to 0.4 and observe changes.")
-        st.info("Same evidence, different thresholds → different decisions.")
+        st.subheader("Module 1: Anatomy of a Decision Model")
+        st.write("""**Philosophy:** Articulate *why* the model exists before touching a spreadsheet.
+**Exercise:** Reconstruct the decision problem from a published HTA (e.g. NICE TA).
+Define: perspective, comparators, time horizon, discount rate, and health states *without* looking at the model structure.
+Then compare to the actual submission.""")
+        st.checkbox("I defined the perspective and comparators", key="a1")
+        st.checkbox("I specified time horizon and discount rate", key="a2")
+        st.checkbox("I listed health states and justified them", key="a3")
+        st.text_area("Where did your reconstruction differ from the published approach?", height=100, key="a_notes")
+        st.info("Modeling is a communicative act, not just math. Structural choices must be defensible before parameters are entered.")
+    elif stage.startswith("2"):
+        st.subheader("Module 2: Excel Decision Trees from First Principles")
+        st.write("""**Exercise:** Build a decision tree from a one-page clinical vignette with raw probabilities and costs.
+Constraint: every formula must be visible and auditable on a separate audit sheet.
+Trainer introduces deliberate errors; you find and fix them.""")
+        st.checkbox("Built tree from scratch (no template)", key="a2a")
+        st.checkbox("Created visible audit sheet", key="a2b")
+        st.checkbox("Found and fixed planted errors", key="a2c")
+        st.text_area("What errors did you catch and how?", height=80, key="a2_notes")
+        st.info("Fluency in auditable Excel is non-negotiable before moving to R.")
+    elif stage.startswith("3"):
+        st.subheader("Module 3: Markov Modeling with Real Trial Data")
+        st.write("""**Exercise:** From a published trial (survival curves + HRQoL):
+(a) Extract transition probabilities,
+(b) Justify health state structure,
+(c) Build cohort Markov in Excel,
+(d) Run DSA on the three most uncertain parameters.
+Present structure to a “clinical reviewer” *before* building.""")
+        st.checkbox("Extracted transitions from trial data", key="a3a")
+        st.checkbox("Defended health states before building", key="a3b")
+        st.checkbox("Completed DSA on top 3 parameters", key="a3c")
+        st.text_area("Key structural choices and why", height=80, key="a3_notes")
+        st.info("Most model rejections happen at the structural level, not parameters.")
+    elif stage.startswith("4"):
+        st.subheader("Module 4: Probabilistic Sensitivity Analysis & Uncertainty")
+        st.write("""**Exercise:** Implement PSA (Monte Carlo) on your Markov model.
+Specify distributions with written justification.
+Produce CEAC and write a one-page interpretation for a non-technical decision-maker.""")
+        st.checkbox("Specified and justified distributions", key="a4a")
+        st.checkbox("Generated CEAC", key="a4b")
+        st.checkbox("Wrote non-technical interpretation", key="a4c")
+        st.text_area("Distribution choices and rationale", height=80, key="a4_notes")
+        st.info("Interpreting PSA correctly matters more than just running it.")
+    elif stage.startswith("5"):
+        st.subheader("Module 5: Capstone — Complete Model with Defense")
+        st.write("""**Exercise:** Replicate a published economic evaluation, then critique it.
+Identify ≥3 methodological weaknesses.
+Deliverables: working Excel model, technical report (ISPOR style), 20-min presentation + Q&A as payer reviewer.""")
+        st.checkbox("Replicated a published model", key="a5a")
+        st.checkbox("Wrote critique with ≥3 weaknesses", key="a5b")
+        st.checkbox("Prepared defense presentation", key="a5c")
+        st.text_area("Capstone notes / key judgment calls", height=100, key="a5_notes")
+        st.info("This simulates the real work product of an entry-level HEOR analyst.")
+
     elif stage.startswith("2"):
         st.subheader("Stage 2: Budget impact basics")
         st.write("**Task:** Open **Budget impact**. Use ~1M lives, prevalence ~28%, eligible 10%, net price ~2,200, 30% discount, uptake 5%→25%, 8% offset. Record Year-1 and Year-3 PMPM. Then raise eligible % to 20%.")
@@ -915,19 +956,65 @@ elif module == "entrylevel":
     st.progress(len(completed) / total)
     st.caption(f"Progress: {len(completed)} / {total} modules completed (saved)")
 
-    topic = st.selectbox("Select topic", [
-        "1. Adapt an existing model",
-        "2. Defend key assumptions",
-        "3. Multi-market price corridor",
-        "4. Quick MEA sketch",
-        "5. Stakeholder communication",
-        "6. Real-case mini review"
+    topic = st.selectbox("Select module", [
+        "1. Model Validation and Audit",
+        "2. Advanced Modeling Structures",
+        "3. R for HEOR — Reproducible Code",
+        "4. Budget Impact and Affordability",
+        "5. Specialized Methods — Equity / DCEA",
+        "6. AI-Assisted Modeling & Validation"
     ])
 
     if topic.startswith("1"):
-        st.subheader("1. Adapt an existing model")
-        st.write("**Task:** Open the Cost-effectiveness model or Markov module. Change one structural assumption (e.g. time horizon, discount rate, or utility) and note how the ICER moves. Document the change and the rationale.")
-        st.info("Entry-level work is often adapting models rather than building from zero.")
+        st.subheader("Module 1: Model Validation and Audit")
+        st.write("""**Exercise:** Receive an anonymized model with planted errors.
+Conduct a full audit: formula tracing, logic checks, extreme value testing.
+Document every discrepancy in an audit log and propose corrections.""")
+        st.checkbox("Completed formula tracing", key="e1a")
+        st.checkbox("Ran extreme value tests", key="e1b")
+        st.text_area("Audit log (discrepancies found and proposed fixes)", height=120, key="e1_notes")
+        st.info("The ability to find and document errors separates a reliable analyst from a risky one.")
+    elif topic.startswith("2"):
+        st.subheader("Module 2: Advanced Modeling Structures")
+        st.write("""**Exercise:** Build a simplified DES and compare results to a cohort Markov of the same disease.
+Explain why results diverge and when each structure is preferred.
+Optionally adapt a simple SIR model for a vaccination scenario.""")
+        st.checkbox("Compared DES vs Markov", key="e2a")
+        st.checkbox("Explained divergence", key="e2b")
+        st.text_area("When would you choose DES over Markov?", height=80, key="e2_notes")
+    elif topic.startswith("3"):
+        st.subheader("Module 3: R for HEOR — Reproducible Code")
+        st.write("""**Exercise:** Convert your Markov model to R (heemod or hesim).
+Produce a fully reproducible script that runs base case, PSA, and generates plots.
+Review focuses on clarity and reproducibility, not just correctness.""")
+        st.checkbox("Converted model to R", key="e3a")
+        st.checkbox("Script runs base case + PSA", key="e3b")
+        st.text_area("Reproducibility notes", height=80, key="e3_notes")
+    elif topic.startswith("4"):
+        st.subheader("Module 4: Budget Impact and Affordability")
+        st.write("""**Exercise:** Build a BIM (1- and 3-year) from the payer perspective.
+Handle uptake uncertainty and present a worst-case scenario.
+Write a memo explaining why a favorable ICER can still be unaffordable in year 1.""")
+        st.checkbox("Built 1- and 3-year BIM", key="e4a")
+        st.checkbox("Wrote unaffordability memo", key="e4b")
+        st.text_area("Key uptake assumptions", height=80, key="e4_notes")
+    elif topic.startswith("5"):
+        st.subheader("Module 5: Specialized Methods — Equity / DCEA")
+        st.write("""**Exercise:** Conduct a simple DCEA disaggregating health effects by socioeconomic group.
+Calculate inequality measures and present the trade-off between total health gain and inequality reduction.""")
+        st.checkbox("Disaggregated by group", key="e5a")
+        st.checkbox("Presented inequality trade-off", key="e5b")
+        st.text_area("Equity findings", height=80, key="e5_notes")
+    elif topic.startswith("6"):
+        st.subheader("Module 6: AI-Assisted Modeling & Human-in-the-Loop")
+        st.write("""**Exercise:** Prompt an LLM to generate R code for a model component (e.g. PSA loop).
+Rigorously test against a known-correct implementation.
+Document where the AI succeeded, failed, and what validation caught the failures.""")
+        st.checkbox("Generated and tested AI code", key="e6a")
+        st.checkbox("Documented validation steps", key="e6b")
+        st.text_area("AI successes / failures", height=80, key="e6_notes")
+        st.info("The skill is validation of AI outputs, not prompt engineering.")
+
     elif topic.startswith("2"):
         st.subheader("2. Defend key assumptions")
         st.write("**Task:** Pick 3 assumptions from any model. For each, write one sentence a payer might challenge and your short response.")
