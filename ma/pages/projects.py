@@ -27,6 +27,8 @@ def render(projects: dict) -> None:
         "Guided HEOR project studios",
         "Produce auditable work products, document evidence and assumptions, and export your portfolio workspace.",
     )
+    if st.session_state.get("ma_guest_mode"):
+        st.info("Guest mode: project workspaces are temporary. Use the JSON export below to keep a copy; sign in to enable automatic account saving.")
     names = list(projects)
     workspaces = st.session_state.setdefault("heor_project_workspaces", {})
     reports = {name: completion_report(_workspace(name)) for name in names}

@@ -20,6 +20,10 @@ def _user_id() -> str:
 
 
 def load_user_progress() -> dict:
+    if st.session_state.get("ma_guest_mode"):
+        progress = empty_progress()
+        progress.update({"training": set(), "entry": set(), "academy_completed": set()})
+        return progress
     user_id = _user_id()
     rows = rest_request(
         "GET",
@@ -55,6 +59,8 @@ def serialise_progress(progress: dict) -> dict:
 
 
 def save_user_progress(progress: dict) -> None:
+    if st.session_state.get("ma_guest_mode"):
+        return  # Guest data stays in session state; never write it to Supabase.
     user_id = _user_id()
     payload = serialise_progress(progress)
     rest_request(
@@ -67,6 +73,8 @@ def save_user_progress(progress: dict) -> None:
 
 
 def load_project_workspaces() -> dict:
+    if st.session_state.get("ma_guest_mode"):
+        return {}
     user_id = _user_id()
     rows = rest_request(
         "GET",
@@ -84,6 +92,8 @@ def load_project_workspaces() -> dict:
 
 
 def save_project_workspace(workspace: dict) -> None:
+    if st.session_state.get("ma_guest_mode"):
+        return  # Guest workspaces stay in session state; never write to Supabase.
     user_id = _user_id()
     clean = validate_workspace(workspace, expected_project=workspace.get("project_name"))
     rest_request(

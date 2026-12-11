@@ -146,7 +146,10 @@ def render(track_key: str | None = None) -> None:
                 progress["academy_completed"] = completed
                 try:
                     save_user_progress(progress)
-                    st.success("Stage completion saved to your account.")
+                    if st.session_state.get("ma_guest_mode"):
+                        st.success("Stage completion saved for this guest session only.")
+                    else:
+                        st.success("Stage completion saved to your account.")
                     st.rerun()
                 except Exception as exc:
                     completed.discard(stage_key(track_key, stage["id"]))
