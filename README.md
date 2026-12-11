@@ -89,3 +89,8 @@ pytest
 The suite covers currency conversion, the ERP cascade, the cost-effectiveness model (hand-checked first cycle, threshold price, PSA reproducibility, CEAC and EVPI), the policy data files (format, dates, sources, loader validation) and a smoke test that renders every module. Dependencies are pinned in `requirements.txt` / `requirements-dev.txt` for reproducible installs and dependency scanning. Python 3.11+ uses the main pins and Python 3.10 uses fallback pins (Streamlit 1.65, numpy 2.2); every pin has prebuilt wheels for 3.10–3.14. GitHub Actions runs the suite on Python 3.10, 3.11, 3.12, 3.13 and 3.14 for every push and pull request to `main`.
 
 All calculations are transparent and fully editable. Data is illustrative based on public HTA reports (2024–2026) and should be updated with your own research or local sources.
+
+
+## Integrated market access portfolio planner
+
+The Analyse workspace includes an editable multi-market launch and access scenario planner. It models launch timing, eligible and accessible populations, uptake ramp, patient persistence, annual list-price growth, rebates, payer administration costs, local-currency annual cash flows, and discounted payer-cost and manufacturer-receipt proxies. Outputs remain separated by currency; all defaults are illustrative assumptions and the engine explicitly documents excluded gross-to-net items and forecasting limitations.
