@@ -528,7 +528,7 @@ from ma.pages import portfolio_scenario as portfolio_scenario_page
 from ma.pages import objection_tracker as objection_tracker_page
 
 MODULE_GROUPS = [
-    ("Learn", ["home", "training", "missions", "interview", "radar"]),
+    ("Learn", ["home", "training", "entrylevel", "missions", "interview", "radar"]),
     ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "submission", "country_access", "bim",
                  "forecast", "erp", "launch", "portfolio_scenario"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
@@ -538,6 +538,7 @@ MODULE_GROUPS = [
 MODULE_LABELS = {
     "home": "Home & learning path",
     "training": "Training path: modeling foundations",
+    "entrylevel": "Entry-level track",
     "missions": "Missions",
     "interview": "Interview prep",
     "radar": "Policy radar",
@@ -649,6 +650,15 @@ if module == "home":
 elif module == "training":
     page_header("Learn · Training Path", "Modeling foundations",
                 "Progressive practical training for new graduates and early-career HEOR. Work through stages using the other modules.")
+
+    # Progress tracking
+    if "training_completed" not in st.session_state:
+        st.session_state["training_completed"] = set()
+    completed = st.session_state["training_completed"]
+    total_stages = 10
+    st.progress(len(completed) / total_stages)
+    st.caption(f"Progress: {len(completed)} / {total_stages} stages completed")
+
     stage = st.selectbox("Select stage", [
         "1. Foundations — ICER & thresholds",
         "2. Budget impact basics",
@@ -721,9 +731,32 @@ Include:
 Save your notes — this becomes a portfolio piece.""")
         st.info("The goal is a coherent, auditable mini-package rather than a perfect model.")
     st.markdown("---")
-    st.text_area("Your notes for this stage", height=160, key="training_notes")
-    if st.button("Mark stage complete (this session)"):
-        st.success("Noted. Continue to the next stage or open Missions for deeper practice.")
+    col_a, col_b = st.columns([3, 1])
+    with col_a:
+        notes = st.text_area("Your notes for this stage", height=140, key=f"notes_{stage[:2]}")
+    with col_b:
+        st.write("")
+        st.write("")
+        if st.button("Mark complete", key=f"complete_{stage[:2]}"):
+            st.session_state["training_completed"].add(stage[:2])
+            st.success("Stage marked complete!")
+            st.rerun()
+        if stage[:2] in completed:
+            st.success("✓ Completed")
+
+    # Simple interactive element depending on stage
+    if stage.startswith("1"):
+        st.subheader("Quick ICER check")
+        q = st.number_input("QALY gain", 0.1, 2.0, 0.7, 0.1, key="q1")
+        c = st.number_input("Incremental cost", 1000, 50000, 18000, 1000, key="c1")
+        if q > 0:
+            st.metric("ICER", f"{c/q:,.0f}")
+    elif stage.startswith("2"):
+        st.subheader("Quick PMPM estimate")
+        lives = st.number_input("Covered lives", 100000, 5000000, 1000000, 100000, key="lives2")
+        impact = st.number_input("Total annual budget impact", 10000, 5000000, 800000, 50000, key="impact2")
+        if lives > 0:
+            st.metric("Approx. PMPM", f"{impact/lives/12:.4f}")
 
 
     n1, n2, n3, n4 = st.columns(4)
@@ -801,6 +834,61 @@ Save your notes — this becomes a portfolio piece.""")
             st.markdown(f'<div class="ma-card-title">{title}</div><div class="ma-card-body">{body}</div>',
                         unsafe_allow_html=True)
             st.button("Open →", key=f"practice_{key}", on_click=go_to, args=(key,))
+
+
+elif module == "entrylevel":
+    page_header("Learn · Entry-Level Track", "Sharpen day-to-day HEOR skills",
+                "Focused practice for people already in an entry-level HEOR or market access role.")
+
+    if "entry_completed" not in st.session_state:
+        st.session_state["entry_completed"] = set()
+    completed = st.session_state["entry_completed"]
+    total = 6
+    st.progress(len(completed) / total)
+    st.caption(f"Progress: {len(completed)} / {total} modules completed")
+
+    topic = st.selectbox("Select topic", [
+        "1. Adapt an existing model",
+        "2. Defend key assumptions",
+        "3. Multi-market price corridor",
+        "4. Quick MEA sketch",
+        "5. Stakeholder communication",
+        "6. Real-case mini review"
+    ])
+
+    if topic.startswith("1"):
+        st.subheader("1. Adapt an existing model")
+        st.write("**Task:** Open the Cost-effectiveness model or Markov module. Change one structural assumption (e.g. time horizon, discount rate, or utility) and note how the ICER moves. Document the change and the rationale.")
+        st.info("Entry-level work is often adapting models rather than building from zero.")
+    elif topic.startswith("2"):
+        st.subheader("2. Defend key assumptions")
+        st.write("**Task:** Pick 3 assumptions from any model. For each, write one sentence a payer might challenge and your short response.")
+        st.info("Being able to defend assumptions quickly is a daily skill.")
+    elif topic.startswith("3"):
+        st.subheader("3. Multi-market price corridor")
+        st.write("**Task:** Use the ERP Cascade and Launch Sequencing tools. Propose a net price in England and show the resulting prices in France and Germany under different rules.")
+        st.info("Global pricing interdependence appears early in real roles.")
+    elif topic.startswith("4"):
+        st.subheader("4. Quick MEA sketch")
+        st.write("**Task:** Design a simple outcomes-based stopping rule or price-volume cap that would improve the chance of a positive recommendation for a borderline ICER.")
+        st.info("MEAs are a common tool for entry-level support of access strategies.")
+    elif topic.startswith("5"):
+        st.subheader("5. Stakeholder communication")
+        st.write("**Task:** Turn one model result into a 5-bullet email or slide that a non-technical market access colleague could use.")
+        st.info("Clear communication multiplies the value of technical work.")
+    else:
+        st.subheader("6. Real-case mini review")
+        st.write("**Task:** Choose a public HTA report (NICE, SMC, or CDA). Extract the 5 most important modelling assumptions and note how each affected the decision.")
+        st.info("Reading real decisions is one of the fastest ways to build judgment.")
+
+    st.markdown("---")
+    notes = st.text_area("Your notes", height=140, key=f"entry_notes_{topic[:1]}")
+    if st.button("Mark complete", key=f"entry_complete_{topic[:1]}"):
+        st.session_state["entry_completed"].add(topic[:1])
+        st.success("Module marked complete!")
+        st.rerun()
+    if topic[:1] in completed:
+        st.success("✓ Completed")
 
 elif module == "missions":
     page_header("Learn · Missions", "Practice missions",
