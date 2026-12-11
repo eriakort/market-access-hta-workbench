@@ -45,10 +45,6 @@ def test_progress_serialization_converts_sets_and_preserves_json_sections():
 def test_pkce_transaction_is_one_time_and_has_session_fallback(monkeypatch):
     import threading
     import ma.auth as auth
-    from streamlit.testing.v1 import AppTest
-
-    at = AppTest.from_string("import streamlit as st")
-    at.run()
     monkeypatch.setattr(auth, "_oauth_transaction_store", lambda: {
         "items": {}, "lock": threading.Lock()
     })
@@ -65,10 +61,6 @@ def test_pkce_transaction_is_one_time_and_has_session_fallback(monkeypatch):
 def test_pkce_transaction_falls_back_to_same_session_copy(monkeypatch):
     import threading
     import ma.auth as auth
-    from streamlit.testing.v1 import AppTest
-
-    at = AppTest.from_string("import streamlit as st")
-    at.run()
     store = {"items": {}, "lock": threading.Lock()}
     monkeypatch.setattr(auth, "_oauth_transaction_store", lambda: store)
     state_id, verifier = auth._new_pkce_transaction("oauth")
