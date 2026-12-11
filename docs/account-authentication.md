@@ -113,7 +113,7 @@ hashing, verification and reset-token validation.
 5. Keep the requested scopes to basic identity: `openid email profile`.
 
 Google setup guide:
-https://supabase.com/docs/guides/auth/social-login/auth-google
+https://supabase.com/docs/guides/auth/social-sign-in/auth-google
 
 ## Microsoft / Outlook sign-in
 
@@ -131,7 +131,7 @@ https://supabase.com/docs/guides/auth/social-login/auth-google
 5. The app requests the `email` scope.
 
 Microsoft setup guide:
-https://supabase.com/docs/guides/auth/social-login/auth-azure
+https://supabase.com/docs/guides/auth/social-sign-in/auth-azure
 
 ## Yahoo sign-in (custom OIDC provider)
 
