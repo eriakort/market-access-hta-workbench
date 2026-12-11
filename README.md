@@ -6,6 +6,10 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 
 **Markets covered:** US, England (NICE), Scotland (SMC), Canada (CDA), France, Germany, Italy, Spain, Ireland.
 
+## HEOR Academy
+
+The Learn navigation now includes a dedicated HEOR Academy with ten-stage graduate and entry-level professional pathways, stable curriculum identifiers, primary/secondary skill-domain tagging, and an interactive diagnostic decision-tree and comparative cohort Markov workbench. The modelling engines validate transition matrices and cohort conservation, apply half-cycle correction, compare strategies using incremental net monetary benefit, and provide an introductory transition-parameter PSA/CEAC. See [docs/heor-academy.md](docs/heor-academy.md) for method assumptions and current limitations. Academy completion is currently session-scoped; account-level persistence and reviewer-verified mastery are planned separately.
+
 ## Modules
 
 - **Professional Development** – 39 evidence-mapped competencies across the 13 ISPOR HEOR domains, four operational proficiency levels, importance-weighted progress, a gap-based development roadmap ranked by competency importance and proficiency gap, and evidence-gated exposure/demonstration/mastery tracking. Mastery requires a dated, traceable work-product reference, a substantive defence narrative and a passing five-dimension rubric; incomplete claims are surfaced for review. Includes integrated evidence planning, policy provenance review, and a versioned downloadable/restorable portfolio with full schema, competency-ID, rubric, date and proficiency-level validation before any session state is changed.
