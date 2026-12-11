@@ -525,6 +525,7 @@ from ma.pages import jca_planner as jca_planner_page
 from ma.pages import evidence_synthesis as evidence_synthesis_page
 from ma.pages import launch_readiness as launch_readiness_page
 from ma.pages import portfolio_scenario as portfolio_scenario_page
+from ma.pages import objection_tracker as objection_tracker_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
@@ -532,7 +533,7 @@ MODULE_GROUPS = [
                  "forecast", "erp", "launch", "portfolio_scenario"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "jca_planner", "itc", "synthesis"]),
-    ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency", "professional_development", "kpi", "dossier_workflow"]),
+    ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency", "professional_development", "kpi", "dossier_workflow", "objection_tracker"]),
 ]
 MODULE_LABELS = {
     "home": "Home & learning path",
@@ -569,6 +570,7 @@ MODULE_LABELS = {
     "artefacts": "Dossier builder",
     "dossier_workflow": "Evidence-to-submission workflow",
     "objections": "Payer objections",
+    "objection_tracker": "HTA committee response tracker",
     "dashboard": "Capability map",
     "competency": "Competency self-assessment",
     "professional_development": "Professional development",
@@ -1277,6 +1279,9 @@ elif module == "artefacts":
 
 elif module == "dossier_workflow":
     dossier_workflow_page.render()
+
+elif module == "objection_tracker":
+    objection_tracker_page.render()
 
 elif module == "dashboard":
     dashboard_page.render()
