@@ -10,6 +10,7 @@ from ma.project_workspaces import (
     validate_workspace,
 )
 from ma.ui import page_header
+from ma.account_data import save_project_workspace
 
 
 def _workspace(name: str) -> dict:
@@ -99,6 +100,14 @@ def render(projects: dict) -> None:
         st.caption("Self-ratings are reflective prompts only; they are not externally verified competency scores.")
     workspace["updated_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds")
     workspaces[project_id(selected)] = workspace
+    saved_snapshots = st.session_state.setdefault("heor_project_workspaces_saved", {})
+    snapshot = json.dumps(workspace, sort_keys=True, ensure_ascii=False)
+    if saved_snapshots.get(project_id(selected)) != snapshot:
+        try:
+            save_project_workspace(workspace)
+            saved_snapshots[project_id(selected)] = snapshot
+        except Exception as exc:
+            st.error(f"Could not save this workspace to your account: {exc}")
 
     if report["complete"]:
         st.success("All 12 required work products have a draft. The project is complete as a drafting workflow, not independently validated.")
@@ -143,9 +152,16 @@ def render(projects: dict) -> None:
                 restored = validate_workspace(json.loads(upload.getvalue()), expected_project=selected)
                 workspaces[project_id(selected)] = restored
                 st.session_state["heor_project_workspaces"] = workspaces
+                try:
+                    save_project_workspace(restored)
+                    st.session_state.setdefault("heor_project_workspaces_saved", {})[project_id(selected)] = json.dumps(
+                        restored, sort_keys=True, ensure_ascii=False
+                    )
+                except Exception as exc:
+                    st.error(f"Workspace restored in this session but could not be saved to your account: {exc}")
                 st.success("Workspace restored. Review the imported work products before continuing.")
                 st.rerun()
             except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as exc:
                 st.error(f"Could not restore workspace: {exc}")
 
-    st.caption("Workspaces are held in the current Streamlit session. Export JSON regularly to retain work across sessions or devices; account-level storage is not yet configured.")
+    st.caption("Your workspace is automatically saved to your signed-in account. JSON export remains available as a portable backup.")
