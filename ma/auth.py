@@ -181,18 +181,18 @@ def _exchange_oauth_code(code: str, state_id: str) -> None:
     except Exception:
         pass
 
-def _oauth_url(provider: str, scopes: str, verifier: str) -> str:
-    challenge = pkce_challenge(verifier)
+def _oauth_url(provider: str, scopes: str) -> str:
+    state_id, verifier = _new_pkce_transaction("oauth")
     cfg = settings()
+    redirect_to = f"{cfg['app_url']}?ma_oauth_state={state_id}"
     query = urlencode({
         "provider": provider,
-        "redirect_to": cfg["app_url"],
-        "code_challenge": challenge,
+        "redirect_to": redirect_to,
+        "code_challenge": pkce_challenge(verifier),
         "code_challenge_method": "s256",
         "scopes": scopes,
     })
     return f"{cfg['url']}/auth/v1/authorize?{query}"
-
 
 def _set_profile(user: dict, username: str, display_name: str = "") -> None:
     user_id = user.get("id")
