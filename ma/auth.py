@@ -222,7 +222,7 @@ def _render_login() -> None:
     social1, social2, social3 = st.columns(3)
     providers = [
         (social1, "Continue with Google", "google", "openid email profile"),
-        (social2, "Continue with Microsoft", "azure", "email"),
+        (social2, "Continue with Outlook / Microsoft", "azure", "email"),
         (social3, "Continue with Yahoo", "custom:yahoo", "openid email profile"),
     ]
     for column, label, provider, scopes in providers:
