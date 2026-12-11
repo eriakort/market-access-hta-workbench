@@ -40,6 +40,8 @@ modelling inputs) remains session-scoped in this first ownership batch. It
 should not be described as durable account history until those modules are
 migrated too.
 
+The former shared local progress JSON file is no longer read by the app and is not automatically assigned to the first account. It had no authenticated owner, so automatic import could expose one learner's history to another. If a deployment still has a local copy, preserve it separately and import only after confirming its owner.
+
 ## Database ownership and security
 
 The migrations create:
