@@ -48,7 +48,7 @@ def test_overdue_unresolved_response_is_flagged():
 
 
 def test_drafted_response_without_evidence_link_is_flagged():
-    result = assess_objections([objection(status="Response drafted", response="We will provide analysis.")],
+    result = assess_objections([objection(impact="Moderate", status="Response drafted", response="We will provide analysis.")],
                                evidence_ids={"E-01"}, as_of=date(2026, 12, 11))
     assert "no-evidence-link" in {f.code for f in result.findings}
     assert result.ready_for_submission  # traceability warning is moderate, not an automatic veto
