@@ -1,7 +1,7 @@
 """Practice progress: case scores, question-bank boxes, quiz results, notes and knowledge tests.
 
-Progress lives in the Streamlit session. Users keep it across visits by
-downloading it as JSON and uploading it again (no server-side storage).
+The account layer persists supported progress sections through the signed-in
+user's JWT and database RLS. JSON import/export remains available for portability.
 """
 import json
 from datetime import datetime, timezone
