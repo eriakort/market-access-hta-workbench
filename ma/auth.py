@@ -28,6 +28,20 @@ class AuthError(RuntimeError):
     """Safe, user-displayable authentication or database error."""
 
 
+def valid_username(value: str) -> bool:
+    value = str(value or "").strip()
+    return 3 <= len(value) <= 32 and value.replace("_", "").replace("-", "").isalnum()
+
+
+def valid_password(value: str) -> bool:
+    return len(str(value or "")) >= 10
+
+
+def pkce_challenge(verifier: str) -> str:
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
 def _setting(name: str, default: str = "") -> str:
     value = os.getenv(name)
     if value:
@@ -141,8 +155,7 @@ def _exchange_oauth_code(code: str) -> None:
 
 def _oauth_url(provider: str, scopes: str) -> str:
     verifier = secrets.token_urlsafe(48)
-    digest = hashlib.sha256(verifier.encode("ascii")).digest()
-    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    challenge = pkce_challenge(verifier)
     st.session_state["ma_oauth_verifier"] = verifier
     cfg = settings()
     query = urlencode({
@@ -236,9 +249,9 @@ def _render_login() -> None:
         if submitted:
             if not username.strip() or len(username.strip()) < 3:
                 st.error("Choose a username with at least 3 characters.")
-            elif not username.replace("_", "").replace("-", "").isalnum():
-                st.error("Username may contain letters, numbers, underscores and hyphens.")
-            elif len(password) < 10:
+            elif not valid_username(username):
+                st.error("Username must be 3–32 characters and use letters, numbers, underscores or hyphens.")
+            elif not valid_password(password):
                 st.error("Use a password with at least 10 characters.")
             elif password != confirm:
                 st.error("The passwords do not match.")
@@ -325,7 +338,7 @@ def require_authenticated_user() -> dict | None:
             display_name = st.text_input("Display name", value=str(metadata.get("display_name", "")), max_chars=80)
             save = st.form_submit_button("Save profile")
         if save:
-            if len(username.strip()) < 3 or not username.replace("_", "").replace("-", "").isalnum():
+            if not valid_username(username):
                 st.sidebar.error("Username must be at least 3 characters and use letters, numbers, _ or -.")
             else:
                 try:
