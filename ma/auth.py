@@ -230,9 +230,10 @@ def _render_login() -> None:
                 reset = st.form_submit_button("Send password reset email")
             if reset:
                 try:
-                    _request("POST", "/auth/v1/recover",
-                             payload={"email": reset_email.strip(),
-                                      "redirect_to": settings()["app_url"]})
+                    from urllib.parse import quote
+                    redirect = quote(settings()["app_url"], safe="")
+                    _request("POST", f"/auth/v1/recover?redirect_to={redirect}",
+                             payload={"email": reset_email.strip()})
                     st.success("If the account exists, a password-reset email has been sent.")
                 except AuthError as exc:
                     st.error(str(exc))
