@@ -654,7 +654,12 @@ elif module == "training":
         "2. Budget impact basics",
         "3. Linking CEA and affordability",
         "4. Multi-market mapping",
-        "5. Assumptions transparency"
+        "5. Assumptions transparency",
+        "6. Core modeling — structure & drivers",
+        "7. Uncertainty & sensitivity practice",
+        "8. Critique a simple model",
+        "9. Communication — 3-minute value story",
+        "10. Capstone sketch"
     ])
     if stage.startswith("1"):
         st.subheader("Stage 1: Foundations — ICER & thresholds")
@@ -672,10 +677,49 @@ elif module == "training":
         st.subheader("Stage 4: Multi-market mapping")
         st.write("**Task:** Review **HTA comparator**. Note eligibility differences (England, Canada, France, Germany). Test the same ICER in those markets. Propose one restriction or MEA element that improves the chance in at least two markets.")
         st.info("Eligibility and decision rules vary more than the clinical data.")
+    elif stage.startswith("6"):
+        st.subheader("Stage 6: Core modeling — structure & drivers")
+        st.write("""**Task:** Open the **Cost-effectiveness model** or **Markov cohort model** (if available).
+1. Identify the health states or partition structure.
+2. Note the key drivers of incremental cost and QALYs.
+3. Change one transition probability or utility by ±20% and record the impact on the ICER.
+4. Write which structural choice most affects the result.""")
+        st.info("Model structure and a few key parameters usually drive the ICER more than minor inputs.")
+    elif stage.startswith("7"):
+        st.subheader("Stage 7: Uncertainty & sensitivity practice")
+        st.write("""**Task:** Use the **Uncertainty (PSA)** module or run one-way sensitivity in the cost-effectiveness model.
+1. Identify the top 3 parameters that move the ICER most.
+2. Note whether the probability of being cost-effective at the relevant threshold is high, moderate, or low.
+3. Propose one additional scenario analysis that a payer would request.""")
+        st.info("Payers focus on the parameters that can flip the decision, not every input.")
+    elif stage.startswith("8"):
+        st.subheader("Stage 8: Critique a simple model")
+        st.write("""**Task:** Review any model output you have produced or the default cost-effectiveness model.
+1. List 3 assumptions that are optimistic for the new intervention.
+2. List 2 assumptions that are conservative.
+3. Identify one missing piece of evidence or structural limitation.
+4. Suggest how you would document these points for a HTA reviewer.""")
+        st.info("Being able to critique your own (or others’) model is a core HEOR skill.")
+    elif stage.startswith("9"):
+        st.subheader("Stage 9: Communication — 3-minute value story")
+        st.write("""**Task:** Prepare a short narrative that links the work from earlier stages.
+1. Clinical claim (what the intervention does).
+2. Economic claim (ICER vs threshold after reasonable discount).
+3. Budget claim (PMPM under a realistic restriction).
+4. Proposed access condition or MEA.
+5. Practise saying it in under 3 minutes and note the version that feels clearest.""")
+        st.info("Hiring managers and payers both value the ability to translate model outputs into a concise story.")
     else:
-        st.subheader("Stage 5: Assumptions transparency")
-        st.write("**Task:** List the 5 most important assumptions from any previous stage. For each, give source/justification and direction of bias if wrong. Identify the single most influential assumption.")
-        st.info("Transparent, source-linked assumptions make models defensible.")
+        st.subheader("Stage 10: Capstone sketch")
+        st.write("""**Task:** Combine the previous stages into a one-page sketch for tirzepatide (or another drug).
+Include:
+- Base ICER and key drivers
+- BIM result under a restricted population
+- Multi-market implications (at least England + one other)
+- One MEA or restriction idea
+- Top 3 assumptions and their sources
+Save your notes — this becomes a portfolio piece.""")
+        st.info("The goal is a coherent, auditable mini-package rather than a perfect model.")
     st.markdown("---")
     st.text_area("Your notes for this stage", height=160, key="training_notes")
     if st.button("Mark stage complete (this session)"):
