@@ -157,11 +157,8 @@ def _exchange_oauth_code(code: str) -> None:
         pass
 
 
-def _oauth_url(provider: str, scopes: str) -> str:
-    verifier = secrets.token_urlsafe(48)
+def _oauth_url(provider: str, scopes: str, verifier: str) -> str:
     challenge = pkce_challenge(verifier)
-    st.session_state.pop("ma_recovery_verifier", None)
-    st.session_state["ma_oauth_verifier"] = verifier
     cfg = settings()
     query = urlencode({
         "provider": provider,
@@ -198,6 +195,9 @@ def _render_login() -> None:
     st.title("Market Access HTA Workbench")
     st.subheader("Sign in or create your account")
     st.write("Your learning progress and HEOR project workspaces are saved to your account.")
+    oauth_verifier = secrets.token_urlsafe(48)
+    st.session_state.pop("ma_recovery_verifier", None)
+    st.session_state["ma_oauth_verifier"] = oauth_verifier
     social1, social2, social3 = st.columns(3)
     providers = [
         (social1, "Continue with Google", "google", "openid email profile"),
@@ -206,7 +206,7 @@ def _render_login() -> None:
     ]
     for column, label, provider, scopes in providers:
         with column:
-            url = _oauth_url(provider, scopes)
+            url = _oauth_url(provider, scopes, oauth_verifier)
             st.markdown(
                 f'<a href="{html.escape(url, quote=True)}" target="_self" '
                 f'style="display:block;text-align:center;padding:0.65rem 0.4rem;'
