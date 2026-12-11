@@ -219,33 +219,23 @@ def _render_login() -> None:
     st.title("Market Access HTA Workbench")
     st.subheader("Sign in or create your account")
     st.write("Your learning progress and HEOR project workspaces are saved to your account.")
-    if st.session_state.get("ma_recovery_verifier"):
-        st.info("A password-reset link has been requested. Check your email, or cancel the reset flow to choose another sign-in method.")
-        if st.button("Cancel password reset", key="ma_cancel_recovery"):
-            st.session_state.pop("ma_recovery_verifier", None)
-            st.rerun()
-    else:
-        oauth_verifier = st.session_state.get("ma_oauth_verifier")
-        if not oauth_verifier:
-            oauth_verifier = secrets.token_urlsafe(48)
-            st.session_state["ma_oauth_verifier"] = oauth_verifier
-        social1, social2, social3 = st.columns(3)
-        providers = [
-            (social1, "Continue with Google", "google", "openid email profile"),
-            (social2, "Continue with Microsoft", "azure", "email"),
-            (social3, "Continue with Yahoo", "custom:yahoo", "openid email profile"),
-        ]
-        for column, label, provider, scopes in providers:
-            with column:
-                url = _oauth_url(provider, scopes, oauth_verifier)
-                link = (
-                    '<a href="' + html.escape(url, quote=True) + '" target="_self" '
-                    'style="display:block;text-align:center;padding:0.65rem 0.4rem;'
-                    'border:1px solid #CBD5E1;border-radius:8px;text-decoration:none;">'
-                    + html.escape(label) + '</a>'
-                )
-                st.markdown(link, unsafe_allow_html=True)
-        st.caption("Social sign-in requires the provider credentials to be configured in Supabase. Yahoo is a custom OIDC provider.")
+    social1, social2, social3 = st.columns(3)
+    providers = [
+        (social1, "Continue with Google", "google", "openid email profile"),
+        (social2, "Continue with Microsoft", "azure", "email"),
+        (social3, "Continue with Yahoo", "custom:yahoo", "openid email profile"),
+    ]
+    for column, label, provider, scopes in providers:
+        with column:
+            url = _oauth_url(provider, scopes)
+            link = (
+                '<a href="' + html.escape(url, quote=True) + '" target="_self" '
+                'style="display:block;text-align:center;padding:0.65rem 0.4rem;'
+                'border:1px solid #CBD5E1;border-radius:8px;text-decoration:none;>'
+                + html.escape(label) + '</a>'
+            )
+            st.markdown(link, unsafe_allow_html=True)
+    st.caption("Social sign-in requires the provider credentials to be configured in Supabase. Yahoo is a custom OIDC provider.")
     sign_in, sign_up = st.tabs(["Email sign in", "Create account"])
     with sign_in:
         with st.form("ma_email_sign_in"):
