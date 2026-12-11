@@ -231,7 +231,7 @@ def _render_login() -> None:
             link = (
                 '<a href="' + html.escape(url, quote=True) + '" target="_self" '
                 'style="display:block;text-align:center;padding:0.65rem 0.4rem;'
-                'border:1px solid #CBD5E1;border-radius:8px;text-decoration:none;>'
+                'border:1px solid #CBD5E1;border-radius:8px;text-decoration:none;">'
                 + html.escape(label) + '</a>'
             )
             st.markdown(link, unsafe_allow_html=True)
