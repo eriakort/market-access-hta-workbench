@@ -67,7 +67,7 @@ policy findings on the new `ma_*` tables and confirmed that anonymous table
 grants were revoked. It did surface pre-existing findings on unrelated tables
 and functions in the shared project, plus disabled leaked-password protection.
 Those global/existing items were not changed in this batch to avoid altering
-The Last Sysadmin's security model; review them before opening registration
+other applications' security models; review them before opening registration
 widely. Leaked-password protection is configured at project level and will
 affect all applications sharing this Auth project.
 
