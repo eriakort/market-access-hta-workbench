@@ -734,6 +734,15 @@ from ma.account_data import save_user_progress
 # AppTest and pure-function imports run without a Streamlit server. The deployed
 # app always has a runtime and therefore always enforces the account gate.
 authenticated_user = require_authenticated_user() if st.runtime.exists() else None
+if not st.runtime.exists():
+    # Pure imports used by tests and documentation tooling have no authenticated
+    # browser session; keep their in-memory defaults isolated from production.
+    from ma.progress import empty_progress
+    _import_progress = empty_progress()
+    _import_progress.update({"training": set(), "entry": set(), "academy_completed": set()})
+    st.session_state.setdefault("persistent_progress", _import_progress)
+    st.session_state.setdefault("academy_completed", set())
+    st.session_state.setdefault("heor_project_workspaces", {})
 
 
 def save_progress(progress):
