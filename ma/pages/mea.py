@@ -62,6 +62,43 @@ def render():
             st.caption("Interview angle: payers often prefer a simple discount, because an outcomes deal only beats "
                        "it when the outcome is measurable, cheap to track and genuinely uncertain.")
 
+
+        section_title(4, "Stress-test contract value over time",
+                      "Carry cohort persistence, price growth and discounting through the agreement term.")
+        from ma.mea_portfolio import simulate_chronic_contracts
+        x1, x2, x3 = st.columns(3)
+        years_multi = x1.slider("Agreement duration (years)", 1, 10, 5, key="mea_multi_years")
+        persistence = x2.slider("Annual patient persistence (%)", 0, 100, 80,
+                                key="mea_multi_persist") / 100
+        growth = x3.slider("Annual list-price growth (%)", 0, 15, 2,
+                           key="mea_multi_growth") / 100
+        discount_rate = st.slider("Annual discount rate for NPV (%)", 0, 15, 3,
+                                   key="mea_multi_discount") / 100
+        try:
+            portfolio = simulate_chronic_contracts(
+                patients=int(n), annual_price=float(price), years=int(years_multi),
+                annual_persistence=persistence, annual_price_growth=growth,
+                discount_rate=discount_rate, confidential_discount=float(d),
+                volume_cap=int(cap), above_cap_rebate=float(rebate),
+                response_rate=float(rw_r), assessment_months=int(months),
+                nonresponse_refund=float(refund), admin_cost_per_patient=float(admin),
+            )
+            contract_df = pd.DataFrame(portfolio["contracts"])
+            k1, k2 = st.columns(2)
+            cheapest = contract_df.sort_values("payer_npv").iloc[0]
+            k1.metric("Lowest payer NPV", cheapest["contract"], f"£{cheapest['payer_npv']:,.0f}")
+            highest = contract_df.sort_values("company_revenue_npv", ascending=False).iloc[0]
+            k2.metric("Highest company revenue NPV", highest["contract"],
+                      f"£{highest['company_revenue_npv']:,.0f}")
+            st.dataframe(contract_df, hide_index=True, use_container_width=True)
+            annual_df = pd.DataFrame(portfolio["annual"])
+            st.download_button("Download multi-year contract cash flows (.csv)",
+                               annual_df.to_csv(index=False), file_name="mea_multi_year_cashflows.csv",
+                               mime="text/csv", key="mea_multi_year_csv")
+            st.caption(portfolio["interpretation"])
+        except ValueError as exc:
+            st.error(f"Resolve the contract assumptions before interpreting results: {exc}")
+
     with tab_one:
         left, right = st.columns([1, 1.7], gap="large")
         with left:
