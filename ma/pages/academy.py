@@ -7,6 +7,7 @@ import streamlit as st
 from ma import academy_models as models
 from ma.academy_curriculum import TRACKS, stage_key, stages_for_category
 from ma.ui import page_header
+from ma.account_data import save_user_progress
 
 
 def _progress() -> set[str]:
@@ -141,8 +142,17 @@ def render(track_key: str | None = None) -> None:
             else:
                 completed.add(stage_key(track_key, stage["id"]))
                 st.session_state["academy_completed"] = completed
-                st.success("Stage completion recorded for this session.")
-                st.rerun()
+                progress = st.session_state.setdefault("persistent_progress", {})
+                progress["academy_completed"] = completed
+                try:
+                    save_user_progress(progress)
+                    st.success("Stage completion saved to your account.")
+                    st.rerun()
+                except Exception as exc:
+                    completed.discard(stage_key(track_key, stage["id"]))
+                    st.session_state["academy_completed"] = completed
+                    progress["academy_completed"] = completed
+                    st.error(f"Could not save stage completion: {exc}")
     st.markdown("---")
     st.subheader("Interactive model workbench")
     tab1, tab2 = st.tabs(["Diagnostic decision tree", "Comparative Markov + PSA"])
