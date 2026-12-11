@@ -1323,6 +1323,55 @@ End Sub
         st.success("✓ Completed")
 
 
+
+    # ----- Expanded language-specific exercises -----
+    lang = st.session_state.get("model_language", "R")
+    st.markdown("---")
+    st.subheader(f"Language-specific exercise ({lang})")
+
+    current = ""
+    if "stage" in dir():
+        current = stage
+    elif "topic" in dir():
+        current = topic
+
+    if current.startswith("2"):
+        if lang == "R":
+            st.write("**R decision tree:** Use expected-value logic.")
+            st.code("ev <- p * value", language="r")
+        elif lang == "Python":
+            st.write("**Python decision tree:** Simple functions.")
+            st.code("ev = p * value", language="python")
+        else:
+            st.write("**Excel decision tree:** Named ranges + formulas.")
+            st.code("=p*value", language="excel")
+    elif current.startswith("3"):
+        if lang == "R":
+            st.write("**R Markov:** heemod or matrix multiplication.")
+            st.code("library(heemod)", language="r")
+        elif lang == "Python":
+            st.write("**Python Markov:** NumPy.")
+            st.code("state = state @ trans", language="python")
+        else:
+            st.write("**Excel Markov:** MMULT.")
+            st.code("=MMULT(state,trans)", language="excel")
+    elif current.startswith("4"):
+        if lang == "R":
+            st.write("**R PSA:** heemod or replicate.")
+            st.code("run_psa(model, N=1000)", language="r")
+        elif lang == "Python":
+            st.write("**Python PSA:** NumPy sampling.")
+            st.code("np.random.gamma(shape, scale, 1000)", language="python")
+        else:
+            st.write("**Excel/VBA PSA:** VBA loop.")
+            st.code("' Sample parameters", language="vb")
+    elif current.startswith("1"):
+        st.write(f"**{lang} audit:** Trace calculations and flag hard-coded values.")
+    else:
+        st.write(f"Open a modeling module for a {lang}-specific exercise.")
+
+    st.text_area(f"Your {lang} notes", height=80, key="lang_ex_notes")
+
 elif module == "progress":
     page_header("Learn · My Progress & Catalog", "HEOR vs Market Access skills",
                 "Filter by skill area. Progress is saved locally.")
