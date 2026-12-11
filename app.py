@@ -37,6 +37,10 @@ def save_progress(progress):
 if "persistent_progress" not in st.session_state:
     st.session_state["persistent_progress"] = load_progress()
 
+# ---------- Modeling language preference ----------
+if "model_language" not in st.session_state:
+    st.session_state["model_language"] = "R"
+
 # ---------- Training catalog (aligned with craft-based modeling curriculum) ----------
 TRAINING_CATALOG = {
     "training": {
@@ -713,6 +717,16 @@ elif module == "training":
     page_header("Learn · Training Path", "Modeling foundations",
                 "Progressive practical training. Most stages build HEOR modeling skills; later stages add Market Access application.")
     st.info("🔵 Primarily **HEOR** modeling skills. Stages 4, 9 and 10 also cover **Market Access** application.")
+    # Language preference
+    lang = st.selectbox(
+        "Preferred modeling language",
+        ["R", "Python", "Excel / VBA"],
+        index=["R", "Python", "Excel / VBA"].index(st.session_state.get("model_language", "R")),
+        key="lang_selector"
+    )
+    st.session_state["model_language"] = lang
+    st.caption(f"Exercises below will show examples and tasks for **{lang}**.")
+
 
     # Progress tracking (persistent)
     progress = st.session_state["persistent_progress"]
@@ -1064,6 +1078,16 @@ elif module == "entrylevel":
     page_header("Learn · Entry-Level Track", "Sharpen day-to-day skills",
                 "Mix of HEOR modeling practice and Market Access application skills.")
     st.info("🔵 HEOR stages: 1, 2, 6   ·   🟠 Market Access stages: 3, 4, 5")
+    # Language preference
+    lang = st.selectbox(
+        "Preferred modeling language",
+        ["R", "Python", "Excel / VBA"],
+        index=["R", "Python", "Excel / VBA"].index(st.session_state.get("model_language", "R")),
+        key="lang_selector"
+    )
+    st.session_state["model_language"] = lang
+    st.caption(f"Exercises below will show examples and tasks for **{lang}**.")
+
 
     progress = st.session_state["persistent_progress"]
     completed = progress["entry"]
@@ -1129,6 +1153,51 @@ Document where the AI succeeded, failed, and what validation caught the failures
         st.checkbox("Documented validation steps", key="e6b")
         st.text_area("AI successes / failures", height=80, key="e6_notes")
         st.info("The skill is validation of AI outputs, not prompt engineering.")
+    # ----- Language-specific exercises -----
+    lang = st.session_state.get("model_language", "R")
+    if topic.startswith("3") or stage.startswith("3"):
+        st.subheader(f"Language-specific task ({lang})")
+        if lang == "R":
+            st.write("""**R exercise (heemod / hesim):**
+- Convert your Markov model to R.
+- Use `heemod` or `hesim` to run base case + PSA.
+- Generate a CEAC with `ggplot2` or `plotly`.
+- Ensure the script is fully reproducible (`set.seed`, relative paths).""")
+            st.code("""
+# Example heemod skeleton
+library(heemod)
+# ... define states, transitions, strategy ...
+res <- run_model(strat, parameters, cycles = 10)
+summary(res)
+""", language="r")
+        elif lang == "Python":
+            st.write("""**Python exercise:**
+- Rebuild the Markov model using `numpy` / `pandas` or `hesim`-style logic.
+- Run a simple PSA with `numpy.random`.
+- Plot the CEAC with `plotly` or `matplotlib`.
+- Package it as a clean script or notebook with clear functions.""")
+            st.code("""
+import numpy as np
+import pandas as pd
+# Simple cohort Markov
+# ... transition matrix, utilities ...
+""", language="python")
+        else:  # Excel / VBA
+            st.write("""**Excel / VBA exercise:**
+- Build the Markov model entirely in Excel with named ranges.
+- Use VBA only for the PSA loop (or Data Tables for DSA).
+- Keep an audit sheet that documents every formula.
+- Export results to a clean summary tab.""")
+            st.code("""
+' Simple VBA PSA loop skeleton
+Sub RunPSA()
+    For i = 1 To 1000
+        ' sample parameters, calculate ICER, store result
+    Next i
+End Sub
+""", language="vb")
+        st.text_area(f"Your {lang} notes / script outline", height=100, key=f"lang_notes_{lang}")
+
     # ----- Interactive widgets -----
     if topic.startswith("1"):
         st.subheader("Audit Checklist Generator")
