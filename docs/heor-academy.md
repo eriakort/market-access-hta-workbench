@@ -36,4 +36,4 @@ The PSA samples non-absorbing transition rows from Dirichlet distributions centr
 
 ## Progress and data limitations
 
-Academy stage-completion records currently live in Streamlit session state. They are not yet account-scoped or durable across sessions. Do not treat them as verified competency mastery. A later persistence batch should connect stage evidence, assessment attempts and reviewer decisions to authenticated user profiles with explicit data ownership.
+Academy stage-completion records are saved to the signed-in user's account in the `ma_user_progress` table under Row Level Security. They are durable across sessions but are not verified competency mastery. Assessment attempts and reviewer decisions still require further account-owned workflow integration. See [account authentication and setup](account-authentication.md).

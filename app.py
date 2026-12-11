@@ -5,37 +5,7 @@ import plotly.express as px
 from datetime import date
 from pathlib import Path
 
-# ---------- Persistent progress tracking ----------
-import json
-from pathlib import Path
-
-PROGRESS_FILE = Path(__file__).parent / "data" / "user_progress.json"
-
-def load_progress():
-    """Load completed stages from disk. Returns dict of sets."""
-    if not PROGRESS_FILE.exists():
-        return {"training": set(), "entry": set()}
-    try:
-        data = json.loads(PROGRESS_FILE.read_text())
-        return {
-            "training": set(data.get("training", [])),
-            "entry": set(data.get("entry", [])),
-        }
-    except Exception:
-        return {"training": set(), "entry": set()}
-
-def save_progress(progress):
-    """Save completed stages to disk."""
-    PROGRESS_FILE.parent.mkdir(exist_ok=True)
-    data = {
-        "training": sorted(progress.get("training", set())),
-        "entry": sorted(progress.get("entry", set())),
-    }
-    PROGRESS_FILE.write_text(json.dumps(data, indent=2))
-
-# Load once at startup
-if "persistent_progress" not in st.session_state:
-    st.session_state["persistent_progress"] = load_progress()
+# User progress is loaded from the signed-in account after the auth gate.
 
 # ---------- Modeling language preference ----------
 if "model_language" not in st.session_state:
@@ -758,6 +728,35 @@ MODULES = {key: MODULE_LABELS[key] for _, keys in MODULE_GROUPS for key in keys}
 st.session_state["module_labels"] = MODULE_LABELS
 inject_css(MODULE_GROUPS)
 
+from ma.auth import require_authenticated_user
+from ma.account_data import save_user_progress
+
+# AppTest and pure-function imports run without a Streamlit server. The deployed
+# app always has a runtime and therefore always enforces the account gate.
+authenticated_user = require_authenticated_user() if st.runtime.exists() else None
+if not st.runtime.exists():
+    # Pure imports used by tests and documentation tooling have no authenticated
+    # browser session; keep their in-memory defaults isolated from production.
+    from ma.progress import empty_progress
+    _import_progress = empty_progress()
+    _import_progress.update({"training": set(), "entry": set(), "academy_completed": set()})
+    st.session_state.setdefault("persistent_progress", _import_progress)
+    st.session_state.setdefault("academy_completed", set())
+    st.session_state.setdefault("heor_project_workspaces", {})
+
+
+def save_progress(progress):
+    """Persist progress through the current user's JWT and database RLS."""
+    try:
+        save_user_progress(progress)
+        return True
+    except Exception as exc:
+        st.error(f"Progress could not be saved to your account: {exc}")
+        return False
+
+
+
+
 
 def go_to(key, mission=None):
     """Button callback: switch module (and optionally pick a mission)."""
@@ -1136,10 +1135,12 @@ Save your notes — this becomes a portfolio piece.""")
         st.write("")
         st.write("")
         if st.button("Mark complete", key=f"complete_{stage.split('.', 1)[0]}"):
-            progress["training"].add(stage.split(".", 1)[0])
-            save_progress(progress)
-            st.success("Stage marked complete and saved!")
-            st.rerun()
+            stage_id = stage.split(".", 1)[0]
+            progress["training"].add(stage_id)
+            if save_progress(progress):
+                st.success("Stage marked complete and saved to your account.")
+                st.rerun()
+            progress["training"].discard(stage_id)
         if stage.split(".", 1)[0] in completed:
             st.success("✓ Completed")
 
@@ -1476,10 +1477,12 @@ End Sub
     st.markdown("---")
     notes = st.text_area("Your notes", height=140, key=f"entry_notes_{topic[:1]}")
     if st.button("Mark complete", key=f"entry_complete_{topic[:1]}"):
-        progress["entry"].add(topic[:1])
-        save_progress(progress)
-        st.success("Module marked complete and saved!")
-        st.rerun()
+        topic_id = topic[:1]
+        progress["entry"].add(topic_id)
+        if save_progress(progress):
+            st.success("Module marked complete and saved to your account.")
+            st.rerun()
+        progress["entry"].discard(topic_id)
     if topic[:1] in completed:
         st.success("✓ Completed")
 
@@ -1539,7 +1542,7 @@ elif module == "bigprojects":
 
 elif module == "progress":
     page_header("Learn · My Progress & Catalog", "HEOR vs Market Access skills",
-                "Filter by skill area. Progress is saved locally.")
+                "Filter by skill area. Progress is saved to your signed-in account.")
     progress = st.session_state["persistent_progress"]
 
     # Filter
@@ -1565,11 +1568,16 @@ elif module == "progress":
     show_track("entrylevel", "entry")
 
     st.markdown("---")
-    if st.button("Reset all progress"):
-        st.session_state["persistent_progress"] = {"training": set(), "entry": set()}
-        save_progress(st.session_state["persistent_progress"])
-        st.success("Progress reset.")
-        st.rerun()
+    if st.button("Reset training-track progress"):
+        previous = st.session_state["persistent_progress"]
+        reset = dict(previous)
+        reset["training"] = set()
+        reset["entry"] = set()
+        st.session_state["persistent_progress"] = reset
+        if save_progress(reset):
+            st.success("Training-track progress reset. Academy and other account records were preserved.")
+            st.rerun()
+        st.session_state["persistent_progress"] = previous
 
 elif module == "missions":
     page_header("Learn · Missions", "Practice missions",
