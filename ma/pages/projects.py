@@ -98,12 +98,13 @@ def render(projects: dict) -> None:
     if average is not None:
         st.metric("Self-review rubric average", f"{average:.2f}/4")
         st.caption("Self-ratings are reflective prompts only; they are not externally verified competency scores.")
-    workspace["updated_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds")
     workspaces[project_id(selected)] = workspace
     saved_snapshots = st.session_state.setdefault("heor_project_workspaces_saved", {})
-    snapshot = json.dumps(workspace, sort_keys=True, ensure_ascii=False)
+    snapshot_data = {key: value for key, value in workspace.items() if key != "updated_at"}
+    snapshot = json.dumps(snapshot_data, sort_keys=True, ensure_ascii=False)
     if saved_snapshots.get(project_id(selected)) != snapshot:
         try:
+            workspace["updated_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds")
             save_project_workspace(workspace)
             saved_snapshots[project_id(selected)] = snapshot
         except Exception as exc:
@@ -154,8 +155,9 @@ def render(projects: dict) -> None:
                 st.session_state["heor_project_workspaces"] = workspaces
                 try:
                     save_project_workspace(restored)
+                    restored_snapshot = {key: value for key, value in restored.items() if key != "updated_at"}
                     st.session_state.setdefault("heor_project_workspaces_saved", {})[project_id(selected)] = json.dumps(
-                        restored, sort_keys=True, ensure_ascii=False
+                        restored_snapshot, sort_keys=True, ensure_ascii=False
                     )
                 except Exception as exc:
                     st.error(f"Workspace restored in this session but could not be saved to your account: {exc}")
