@@ -20,6 +20,11 @@ project. Keep that in mind before changing global Auth settings.
 - Email/password sign-in, password reset email and sign-out.
 - PKCE OAuth sign-in buttons for Google, Microsoft (Azure) and Yahoo.
 - Access-token refresh and server-side verification of the signed-in user.
+- OAuth and password-recovery PKCE verifiers are kept in a short-lived,
+  one-time server-side transaction cache (15-minute expiry), not in the URL or
+  browser session. This works with a single Streamlit app process; multi-worker
+  or multi-replica hosting should move this transaction store to shared Redis
+  or another shared server-side store before scaling out.
 - Per-account persistence for the two original training tracks, HEOR Academy
   stage completion and all five guided HEOR project workspaces.
 - Portable JSON export/import remains available for project workspaces.
@@ -79,11 +84,17 @@ In the Supabase Dashboard for this project:
 
 1. Open **Authentication → URL Configuration**.
 2. Set **Site URL** to the deployed Streamlit app URL.
-3. Add that exact app URL to the redirect URL allowlist.
-4. Add `http://localhost:8501` for local testing if required.
+3. Add a host-restricted query-string pattern for the app callback, for example
+   `https://YOUR-APP-HOST.streamlit.app/?**`. The app adds a random one-time
+   `ma_oauth_state` query parameter so the PKCE verifier can be recovered
+   safely after the browser returns from the identity provider.
+4. For local testing, add `http://localhost:8501/?**`.
 
-The app redirects OAuth responses to `MARKET_ACCESS_APP_URL`; Supabase rejects
-redirect destinations that are not on the allowlist.
+The app redirects OAuth responses to `MARKET_ACCESS_APP_URL` plus the
+one-time state parameter; Supabase matches the full redirect URL, including
+the query string. Keep the hostname fixed in production—do not use a wildcard
+host. The OAuth provider's own callback remains the exact Supabase callback
+URI documented below.
 
 ## Email/password
 
