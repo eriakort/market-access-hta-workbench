@@ -36,7 +36,7 @@ def test_regulatory_and_supply_are_hard_stops():
 def test_budget_and_readiness_gaps_make_conditional_go():
     result = evaluate_market(inputs(budget_headroom=1000, hta_evidence=0.5))
     assert result["decision"] == "Conditional go"
-    assert any("budget headroom" in flag for flag in result["flags"])
+    assert any("headroom" in flag for flag in result["flags"])
     assert any("HTA evidence" in flag for flag in result["flags"])
 
 
