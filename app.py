@@ -782,6 +782,63 @@ Deliverables: working Excel model, technical report (ISPOR style), 20-min presen
         st.checkbox("Prepared defense presentation", key="a5c")
         st.text_area("Capstone notes / key judgment calls", height=100, key="a5_notes")
         st.info("This simulates the real work product of an entry-level HEOR analyst.")
+    # ----- Interactive widgets -----
+    if stage.startswith("2"):
+        st.subheader("Interactive Decision Tree Builder")
+        col1, col2 = st.columns(2)
+        with col1:
+            p_test = st.slider("Probability of positive test", 0.0, 1.0, 0.3, 0.05)
+            cost_test = st.number_input("Cost of test", 0, 500, 50)
+            p_disease = st.slider("Prevalence of disease", 0.0, 1.0, 0.1, 0.01)
+        with col2:
+            cost_treat = st.number_input("Cost of treatment if positive", 0, 2000, 200)
+            benefit = st.number_input("QALY gain if treated correctly", 0.0, 1.0, 0.05, 0.01)
+        # Simple expected value
+        expected_cost = p_test * cost_test + p_disease * p_test * cost_treat
+        expected_qaly = p_disease * p_test * benefit
+        st.metric("Expected cost", f"{expected_cost:.1f}")
+        st.metric("Expected QALY gain", f"{expected_qaly:.3f}")
+        if expected_qaly > 0:
+            st.metric("Simple ICER", f"{expected_cost/expected_qaly:,.0f}")
+        st.caption("Build the full tree in Excel; use this to check your expected-value logic.")
+
+    if stage.startswith("3"):
+        st.subheader("Interactive Markov Sketch")
+        st.write("Simple 3-state cohort (Healthy → Sick → Dead)")
+        t1 = st.slider("Healthy → Sick (per cycle)", 0.0, 0.5, 0.1, 0.01)
+        t2 = st.slider("Sick → Dead (per cycle)", 0.0, 0.5, 0.15, 0.01)
+        util_h = st.slider("Utility Healthy", 0.5, 1.0, 0.9, 0.05)
+        util_s = st.slider("Utility Sick", 0.0, 1.0, 0.6, 0.05)
+        cycles = st.slider("Cycles", 5, 30, 10)
+        # Very simple cohort simulation
+        h, s, d = 1.0, 0.0, 0.0
+        total_qaly = 0.0
+        for _ in range(cycles):
+            total_qaly += h * util_h + s * util_s
+            new_s = h * t1
+            new_d = s * t2
+            h = h * (1 - t1)
+            s = s * (1 - t2) + new_s
+            d = d + new_d
+        st.metric("Total QALYs (undiscounted)", f"{total_qaly:.2f}")
+        st.caption("This is a teaching sketch only. Build the full matrix model in Excel or R.")
+
+    if stage.startswith("4"):
+        st.subheader("PSA Distribution Chooser")
+        param = st.selectbox("Parameter type", ["Probability", "Cost", "Utility", "Relative risk"])
+        if param == "Probability":
+            st.info("Recommended: Beta distribution (bounded 0–1)")
+            a = st.number_input("Alpha", 1.0, 100.0, 20.0)
+            b = st.number_input("Beta", 1.0, 100.0, 80.0)
+            st.write(f"Mean ≈ {a/(a+b):.3f}")
+        elif param == "Cost":
+            st.info("Recommended: Gamma distribution (positive, right-skewed)")
+            mean = st.number_input("Mean cost", 100, 10000, 1500)
+            st.write("Use shape/scale so mean matches your estimate.")
+        else:
+            st.info("Utility often Beta; relative risks often log-normal.")
+        st.caption("Always justify the distribution choice in writing for the reviewer.")
+
 
     elif stage.startswith("2"):
         st.subheader("Stage 2: Budget impact basics")
@@ -1014,6 +1071,35 @@ Document where the AI succeeded, failed, and what validation caught the failures
         st.checkbox("Documented validation steps", key="e6b")
         st.text_area("AI successes / failures", height=80, key="e6_notes")
         st.info("The skill is validation of AI outputs, not prompt engineering.")
+    # ----- Interactive widgets -----
+    if topic.startswith("1"):
+        st.subheader("Audit Checklist Generator")
+        checks = {
+            "Formulas trace to source cells": st.checkbox("Formulas trace correctly", key="audit1"),
+            "No circular references": st.checkbox("No circular refs", key="audit2"),
+            "Extreme values tested (0, 1, very large)": st.checkbox("Extreme values OK", key="audit3"),
+            "Results match published base case": st.checkbox("Matches published", key="audit4"),
+        }
+        if st.button("Generate audit summary"):
+            failed = [k for k, v in checks.items() if not v]
+            if failed:
+                st.warning("Issues found:\n" + "\n".join(f"- {f}" for f in failed))
+            else:
+                st.success("All checks passed.")
+
+    if topic.startswith("4"):
+        st.subheader("Quick BIM Calculator")
+        lives = st.number_input("Covered lives", 100_000, 5_000_000, 1_000_000, 100_000, key="bim_lives")
+        uptake = st.slider("Year-1 uptake (%)", 1.0, 30.0, 5.0, key="bim_up")
+        net_price = st.number_input("Annual net price", 500, 10000, 2500, key="bim_price")
+        patients = lives * (uptake / 100) * 0.15  # rough eligible fraction
+        impact = patients * net_price
+        pmpm = impact / lives / 12
+        st.metric("Year-1 patients (est.)", f"{patients:,.0f}")
+        st.metric("Year-1 budget impact", f"{impact:,.0f}")
+        st.metric("PMPM", f"{pmpm:.4f}")
+        st.caption("Use this to sense-check your full BIM before writing the memo.")
+
 
     elif topic.startswith("2"):
         st.subheader("2. Defend key assumptions")
