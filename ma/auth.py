@@ -1,0 +1,354 @@
+"""Supabase Auth for the Streamlit Market Access Workbench.
+
+Only the public/publishable key is used by this application. User access tokens
+are sent with every database request and Postgres RLS enforces ownership.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import html
+import json
+import os
+import secrets
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+import streamlit as st
+
+
+DEFAULT_SUPABASE_URL = "https://yhzefqoplunmseuwcwku.supabase.co"
+DEFAULT_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_LaLZJVCagHcuBM2G3ZtFxQ_rzUM_FwS"
+SESSION_KEY = "ma_auth_session"
+
+
+class AuthError(RuntimeError):
+    """Safe, user-displayable authentication or database error."""
+
+
+def _setting(name: str, default: str = "") -> str:
+    value = os.getenv(name)
+    if value:
+        return value
+    try:
+        value = st.secrets.get(name, default)
+        if value:
+            return str(value)
+        section = st.secrets.get("supabase", {})
+        return str(section.get(name.lower().replace("supabase_", ""), default))
+    except Exception:
+        return default
+
+
+def settings() -> dict:
+    return {
+        "url": _setting("SUPABASE_URL", DEFAULT_SUPABASE_URL).rstrip("/"),
+        "key": _setting("SUPABASE_PUBLISHABLE_KEY", DEFAULT_SUPABASE_PUBLISHABLE_KEY),
+        "app_url": _setting("MARKET_ACCESS_APP_URL", "http://localhost:8501").rstrip("/"),
+    }
+
+
+def _request(method: str, path: str, payload: dict | None = None,
+             token: str | None = None, prefer: str | None = None):
+    cfg = settings()
+    if not cfg["url"] or not cfg["key"]:
+        raise AuthError("Supabase URL and publishable key are required.")
+    headers = {
+        "apikey": cfg["key"],
+        "Accept": "application/json",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    else:
+        headers["Authorization"] = f"Bearer {cfg['key']}"
+    data = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    if prefer:
+        headers["Prefer"] = prefer
+    request = Request(f"{cfg['url']}{path}", data=data, headers=headers, method=method)
+    try:
+        with urlopen(request, timeout=20) as response:
+            raw = response.read()
+            if not raw:
+                return None
+            return json.loads(raw.decode("utf-8"))
+    except HTTPError as exc:
+        try:
+            detail = json.loads(exc.read().decode("utf-8"))
+            message = detail.get("msg") or detail.get("message") or detail.get("error_description") or detail.get("error")
+        except Exception:
+            message = None
+        raise AuthError(str(message or f"Supabase request failed ({exc.code}).")) from None
+    except (URLError, TimeoutError, OSError):
+        raise AuthError("Could not reach Supabase. Check the connection and try again.") from None
+    except json.JSONDecodeError:
+        raise AuthError("Supabase returned an unreadable response.") from None
+
+
+def rest_request(method: str, path: str, payload: dict | None = None,
+                 prefer: str | None = None):
+    """Call PostgREST using the signed-in user's JWT (never a service key)."""
+    session = st.session_state.get(SESSION_KEY) or {}
+    token = session.get("access_token")
+    if not token:
+        raise AuthError("Please sign in again to continue.")
+    return _request(method, path, payload=payload, token=token, prefer=prefer)
+
+
+def _store_session(data: dict) -> None:
+    if not isinstance(data, dict) or not data.get("access_token") or not data.get("refresh_token"):
+        raise AuthError("Authentication did not return a complete session.")
+    data = dict(data)
+    if not data.get("expires_at"):
+        data["expires_at"] = int(time.time()) + int(data.get("expires_in", 3600))
+    st.session_state[SESSION_KEY] = data
+
+
+def _refresh_session() -> bool:
+    session = st.session_state.get(SESSION_KEY) or {}
+    refresh_token = session.get("refresh_token")
+    if not refresh_token:
+        return False
+    try:
+        data = _request("POST", "/auth/v1/token?grant_type=refresh_token",
+                        payload={"refresh_token": refresh_token})
+        _store_session(data)
+        return True
+    except AuthError:
+        st.session_state.pop(SESSION_KEY, None)
+        return False
+
+
+def _exchange_oauth_code(code: str) -> None:
+    verifier = st.session_state.pop("ma_oauth_verifier", None)
+    if not verifier:
+        raise AuthError("The sign-in session expired. Please start sign-in again.")
+    data = _request(
+        "POST",
+        "/auth/v1/token?grant_type=pkce",
+        payload={"auth_code": code, "code_verifier": verifier},
+    )
+    _store_session(data)
+    try:
+        st.query_params.clear()
+    except Exception:
+        pass
+
+
+def _oauth_url(provider: str, scopes: str) -> str:
+    verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+    st.session_state["ma_oauth_verifier"] = verifier
+    cfg = settings()
+    query = urlencode({
+        "provider": provider,
+        "redirect_to": cfg["app_url"],
+        "code_challenge": challenge,
+        "code_challenge_method": "s256",
+        "scopes": scopes,
+    })
+    return f"{cfg['url']}/auth/v1/authorize?{query}"
+
+
+def _set_profile(user: dict, username: str, display_name: str = "") -> None:
+    user_id = user.get("id")
+    if not user_id:
+        raise AuthError("The authenticated user profile is incomplete.")
+    rest_request(
+        "POST",
+        "/rest/v1/ma_profiles?on_conflict=user_id",
+        {"user_id": user_id, "username": username.strip() or None,
+         "display_name": display_name.strip() or None},
+        prefer="resolution=merge-duplicates,return=representation",
+    )
+
+
+def _profile(user_id: str) -> dict | None:
+    rows = rest_request(
+        "GET",
+        f"/rest/v1/ma_profiles?select=username,display_name&user_id=eq.{user_id}",
+    )
+    return rows[0] if rows else None
+
+
+def _render_login() -> None:
+    st.title("Market Access HTA Workbench")
+    st.subheader("Sign in or create your account")
+    st.write("Your learning progress and HEOR project workspaces are saved to your account.")
+    social1, social2, social3 = st.columns(3)
+    providers = [
+        (social1, "Continue with Google", "google", "openid email profile"),
+        (social2, "Continue with Microsoft", "azure", "email"),
+        (social3, "Continue with Yahoo", "custom:yahoo", "openid email profile"),
+    ]
+    for column, label, provider, scopes in providers:
+        with column:
+            url = _oauth_url(provider, scopes)
+            st.markdown(
+                f'<a href="{html.escape(url, quote=True)}" target="_self" '
+                f'style="display:block;text-align:center;padding:0.65rem 0.4rem;'
+                f'border:1px solid #CBD5E1;border-radius:8px;text-decoration:none;">'
+                f'{html.escape(label)}</a>',
+                unsafe_allow_html=True,
+            )
+    st.caption("Social sign-in requires the provider credentials to be configured in Supabase. Yahoo is a custom OIDC provider.")
+    sign_in, sign_up = st.tabs(["Email sign in", "Create account"])
+    with sign_in:
+        with st.form("ma_email_sign_in"):
+            email = st.text_input("Email address", key="ma_login_email")
+            password = st.text_input("Password", type="password", key="ma_login_password")
+            submitted = st.form_submit_button("Sign in", use_container_width=True)
+        if submitted:
+            try:
+                session = _request("POST", "/auth/v1/token?grant_type=password",
+                                   payload={"email": email.strip(), "password": password})
+                _store_session(session)
+                st.rerun()
+            except AuthError as exc:
+                st.error(str(exc))
+        with st.expander("Forgot your password?"):
+            with st.form("ma_password_reset"):
+                reset_email = st.text_input("Account email", key="ma_reset_email")
+                reset = st.form_submit_button("Send password reset email")
+            if reset:
+                try:
+                    _request("POST", "/auth/v1/recover",
+                             payload={"email": reset_email.strip(),
+                                      "redirect_to": settings()["app_url"]})
+                    st.success("If the account exists, a password-reset email has been sent.")
+                except AuthError as exc:
+                    st.error(str(exc))
+    with sign_up:
+        with st.form("ma_create_account"):
+            username = st.text_input("Username", max_chars=32)
+            display_name = st.text_input("Display name (optional)", max_chars=80)
+            email = st.text_input("Email address", key="ma_signup_email")
+            password = st.text_input("Password (at least 10 characters)",
+                                     type="password", key="ma_signup_password")
+            confirm = st.text_input("Confirm password", type="password",
+                                    key="ma_signup_confirm")
+            submitted = st.form_submit_button("Create account", use_container_width=True)
+        if submitted:
+            if not username.strip() or len(username.strip()) < 3:
+                st.error("Choose a username with at least 3 characters.")
+            elif not username.replace("_", "").replace("-", "").isalnum():
+                st.error("Username may contain letters, numbers, underscores and hyphens.")
+            elif len(password) < 10:
+                st.error("Use a password with at least 10 characters.")
+            elif password != confirm:
+                st.error("The passwords do not match.")
+            else:
+                try:
+                    result = _request(
+                        "POST", "/auth/v1/signup",
+                        payload={"email": email.strip(), "password": password,
+                                 "data": {"username": username.strip(),
+                                          "display_name": display_name.strip()}},
+                    )
+                    if result and result.get("access_token"):
+                        _store_session(result)
+                        st.rerun()
+                    st.success("Account created. Check your email to confirm the address, then sign in.")
+                except AuthError as exc:
+                    st.error(str(exc))
+    st.caption("Password authentication uses your email address. Your username is your Workbench profile handle.")
+
+
+def require_authenticated_user() -> dict | None:
+    """Render the account gate and return the verified Supabase user."""
+    cfg = settings()
+    if not cfg["url"] or not cfg["key"]:
+        st.error("Account sign-in is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to the deployment secrets.")
+        st.stop()
+
+    code = st.query_params.get("code")
+    if code and st.session_state.get("ma_oauth_verifier"):
+        try:
+            _exchange_oauth_code(code)
+        except AuthError as exc:
+            st.error(str(exc))
+            st.query_params.clear()
+
+    session = st.session_state.get(SESSION_KEY) or {}
+    if session.get("access_token") and int(session.get("expires_at", 0)) <= int(time.time()) + 60:
+        _refresh_session()
+
+    session = st.session_state.get(SESSION_KEY) or {}
+    user = None
+    if session.get("access_token"):
+        try:
+            user = _request("GET", "/auth/v1/user", token=session["access_token"])
+        except AuthError:
+            if _refresh_session():
+                session = st.session_state.get(SESSION_KEY) or {}
+                try:
+                    user = _request("GET", "/auth/v1/user", token=session["access_token"])
+                except AuthError:
+                    user = None
+            if user is None:
+                st.session_state.pop(SESSION_KEY, None)
+
+    if not user or not user.get("id"):
+        _render_login()
+        st.stop()
+
+    user_id = user["id"]
+    previous_owner = st.session_state.get("ma_data_owner")
+    if previous_owner != user_id:
+        for key in ("persistent_progress", "academy_completed",
+                    "heor_project_workspaces", "heor_project_workspaces_saved"):
+            st.session_state.pop(key, None)
+        st.session_state["ma_data_owner"] = user_id
+        from ma.account_data import load_user_progress, load_project_workspaces
+        st.session_state["persistent_progress"] = load_user_progress()
+        st.session_state["academy_completed"] = st.session_state["persistent_progress"].get("academy_completed", set())
+        st.session_state["heor_project_workspaces"] = load_project_workspaces()
+        st.session_state["heor_project_workspaces_saved"] = {}
+
+    try:
+        profile = _profile(user_id)
+    except AuthError as exc:
+        st.error(f"Could not load your account profile: {exc}")
+        st.stop()
+    if profile is None:
+        metadata = user.get("user_metadata") or {}
+        with st.sidebar.form("ma_initial_profile"):
+            st.markdown("### Complete your profile")
+            username = st.text_input("Username", value=str(metadata.get("username", "")), max_chars=32)
+            display_name = st.text_input("Display name", value=str(metadata.get("display_name", "")), max_chars=80)
+            save = st.form_submit_button("Save profile")
+        if save:
+            if len(username.strip()) < 3 or not username.replace("_", "").replace("-", "").isalnum():
+                st.sidebar.error("Username must be at least 3 characters and use letters, numbers, _ or -.")
+            else:
+                try:
+                    _set_profile(user, username, display_name)
+                    st.rerun()
+                except AuthError as exc:
+                    st.sidebar.error(str(exc))
+        st.info("Complete your profile in the sidebar to continue.")
+        st.stop()
+
+    with st.sidebar:
+        st.markdown("---")
+        st.caption("Signed in")
+        st.write(profile.get("display_name") or profile.get("username") or user.get("email", "Account"))
+        st.caption(user.get("email", ""))
+        if st.button("Sign out", key="ma_sign_out", use_container_width=True):
+            try:
+                _request("POST", "/auth/v1/logout", token=session.get("access_token"))
+            except AuthError:
+                pass
+            for key in list(st.session_state.keys()):
+                if key.startswith("ma_") or key in (
+                    "persistent_progress", "academy_completed",
+                    "heor_project_workspaces", "heor_project_workspaces_saved",
+                ):
+                    st.session_state.pop(key, None)
+            st.rerun()
+    return user
