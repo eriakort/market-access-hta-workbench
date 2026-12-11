@@ -4,6 +4,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ma import data, model
+from ma.coverage_design import UTMDesign, evaluate_utm_design
 from ma.ui import BORDER, INK, MUTED, TEAL, page_header, pill_html, section_title, tile_html
 
 TIER_LABELS = {0: "Not covered", 1: "Tier 1 — generic", 2: "Tier 2 — preferred brand",
@@ -166,3 +167,90 @@ def render():
         st.caption("Segment frictions are teaching assumptions, not published rates; the statutory coverage "
                    "rules (Medicaid weight-loss exclusion, 340B pricing) are sourced in the table on the "
                    "data files.")
+
+
+    section_title(5, "Stress-test your coverage policy",
+                  "This second model separates policy rules from assumed approval rates and prices the administrative burden.")
+    u1, u2, u3 = st.columns(3)
+    with u1:
+        eligible = st.number_input("Annual eligible patients", min_value=0, value=5000, step=250,
+                                   key="utm_eligible")
+        pa_rate = st.slider("Initial PA approval", 0, 100, 70, key="utm_pa_rate") / 100
+        appeal_rate = st.slider("Denied cases appealed", 0, 100, 40, key="utm_appeal_rate") / 100
+        appeal_success = st.slider("Appeal success", 0, 100, 50, key="utm_appeal_success") / 100
+    with u2:
+        step_rate = st.slider("Step therapy completion", 0, 100, 80, key="utm_step_rate") / 100
+        reauth_rate = st.slider("Reauthorisation approval", 0, 100, 75, key="utm_reauth_rate") / 100
+        persistence = st.slider("Persistence after reauthorisation", 0, 100, 60,
+                                key="utm_persistence") / 100
+        label_min, label_max = st.columns(2)
+        label_bmi_min = label_min.number_input("Label BMI minimum", min_value=0.0, value=27.0,
+                                               step=1.0, key="utm_label_bmi_min")
+        label_bmi_max = label_max.number_input("Label BMI maximum", min_value=0.0, value=40.0,
+                                               step=1.0, key="utm_label_bmi_max")
+        pa_bmi_min = st.number_input("Your PA BMI minimum", min_value=0.0, value=float(bmi),
+                                     step=1.0, key="utm_pa_bmi_min")
+    with u3:
+        label_comorbidity = st.checkbox("Label requires comorbidity", value=False,
+                                        key="utm_label_comorbidity")
+        step_compatible = st.checkbox("Step requirement is label-compatible", value=True,
+                                      key="utm_step_compatible")
+        quantity_days = st.number_input("Quantity limit (days)", min_value=1, value=28,
+                                        step=1, key="utm_quantity_days")
+        labelled_days = st.number_input("Labelled supply interval (days)", min_value=1, value=28,
+                                        step=1, key="utm_labelled_days")
+        reauth_months = st.selectbox("Reauthorisation interval (months)",
+                                     [0, 3, 6, 9, 12, 18, 24], index=4,
+                                     format_func=lambda v: "None" if v == 0 else str(v),
+                                     key="utm_reauth_months")
+    st.markdown("**Administrative workload assumptions**")
+    a1, a2, a3, a4 = st.columns(4)
+    pa_minutes = a1.number_input("Minutes per PA", min_value=0.0, value=12.0, step=1.0,
+                                 key="utm_pa_minutes")
+    appeal_minutes = a2.number_input("Minutes per appeal", min_value=0.0, value=20.0, step=1.0,
+                                     key="utm_appeal_minutes")
+    reauth_minutes = a3.number_input("Minutes per reauthorisation", min_value=0.0, value=8.0,
+                                     step=1.0, key="utm_reauth_minutes")
+    review_cost = a4.number_input("Cost per review ($)", min_value=0.0, value=18.0, step=1.0,
+                                  key="utm_review_cost")
+    try:
+        design = UTMDesign(
+            eligible_patients=int(eligible), pa_approval_rate=pa_rate, appeal_rate=appeal_rate,
+            appeal_success_rate=appeal_success, step_completion_rate=step_rate,
+            reauthorisation_rate=reauth_rate, persistence_rate=persistence,
+            pa_minutes=pa_minutes, appeal_minutes=appeal_minutes, reauth_minutes=reauth_minutes,
+            cost_per_review=review_cost, pa_bmi_min=pa_bmi_min,
+            label_bmi_min=label_bmi_min, label_bmi_max=label_bmi_max,
+            comorbidity_required=bool(comorbidity), label_requires_comorbidity=label_comorbidity,
+            step_required=bool(step), step_label_compatible=step_compatible,
+            quantity_limit_days=int(quantity_days), labelled_supply_days=int(labelled_days),
+            reauthorisation_months=int(reauth_months),
+        )
+        result = evaluate_utm_design(design)
+        flow_df = pd.DataFrame([
+            {"Stage": label.replace("_", " ").title(), "Patients": round(value)}
+            for label, value in result["patients"].items()
+        ])
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Patients persistent", f"{result['patients']['persistent']:,.0f}")
+        k2.metric("Eligible-to-persistent", f"{result['access_rate']:.1%}")
+        k3.metric("Admin hours", f"{result['admin_hours']:,.0f}")
+        k4.metric("Admin cost", f"$ {result['admin_cost']:,.0f}")
+        st.dataframe(flow_df, hide_index=True, use_container_width=True)
+        for finding in result["findings"]:
+            (st.error if finding["severity"] == "Critical" else st.warning)(
+                f"{finding['severity']}: {finding['message']}")
+        if not result["findings"]:
+            st.success(result["decision"])
+        st.download_button("Download patient flow (.csv)", flow_df.to_csv(index=False),
+                           file_name="coverage_patient_flow.csv", mime="text/csv",
+                           key="utm_flow_csv")
+        rationale = st.text_area(
+            "Coverage rationale (150 words): explain why each restriction is clinically defensible, "
+            "how exceptions/appeals work, and the access–affordability trade-off.",
+            height=130, key="utm_rationale")
+        if rationale.strip():
+            st.caption(f"{len(rationale.split())} words. Aim for 150; distinguish evidence from payer assumptions.")
+        st.caption(result["interpretation"])
+    except ValueError as exc:
+        st.error(f"Resolve the input issue before interpreting the model: {exc}")
