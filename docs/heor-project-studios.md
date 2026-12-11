@@ -23,7 +23,7 @@ Learners self-review four domains on a 1–4 scale: decision quality, evidence q
 
 ## Portability and persistence
 
-A workspace can be exported to versioned JSON and restored later. Imports are validated for schema version, project identity, known deliverable keys, text types and rubric rating ranges. Each project is isolated by a stable project identifier. Current workspaces live in Streamlit session state; they are not account-scoped or durable server-side records. Learners should export their work regularly. This batch intentionally does not invent an authentication or account-ownership model where the application has not configured one.
+A workspace can be exported to versioned JSON and restored later. Imports are validated for schema version, project identity, known deliverable keys, text types and rubric rating ranges. Each project is isolated by a stable project identifier. Workspaces are automatically saved to the signed-in user's account in the `ma_project_workspaces` table, protected by Row Level Security. JSON export/import remains available as a portable backup. See [account authentication and setup](account-authentication.md). This batch intentionally does not invent an authentication or account-ownership model where the application has not configured one.
 
 ## Evidence integrity
 
