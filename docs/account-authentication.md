@@ -85,10 +85,10 @@ In the Supabase Dashboard for this project:
 1. Open **Authentication → URL Configuration**.
 2. Set **Site URL** to the deployed Streamlit app URL.
 3. Add a host-restricted query-string pattern for the app callback, for example
-   `https://YOUR-APP-HOST.streamlit.app/?**`. The app adds a random one-time
+   `https://YOUR-APP-HOST.streamlit.app/**`. The app adds a random one-time
    `ma_oauth_state` query parameter so the PKCE verifier can be recovered
    safely after the browser returns from the identity provider.
-4. For local testing, add `http://localhost:8501/?**`.
+4. For local testing, add `http://localhost:8501/**`.
 
 The app redirects OAuth responses to `MARKET_ACCESS_APP_URL` plus the
 one-time state parameter; Supabase matches the full redirect URL, including
