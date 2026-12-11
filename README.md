@@ -94,3 +94,8 @@ All calculations are transparent and fully editable. Data is illustrative based 
 ## Integrated market access portfolio planner
 
 The Analyse workspace includes an editable multi-market launch and access scenario planner. It models launch timing, eligible and accessible populations, uptake ramp, patient persistence, annual list-price growth, rebates, payer administration costs, local-currency annual cash flows, and discounted payer-cost and manufacturer-receipt proxies. Outputs remain separated by currency; all defaults are illustrative assumptions and the engine explicitly documents excluded gross-to-net items and forecasting limitations.
+
+
+## HTA committee response tracker
+
+The Practise workspace includes a committee objection log for recording questions, impact, accountable owner, due date, response text, evidence-register IDs and resolution rationale. It flags overdue and unresolved high-impact items, validates evidence references and exports a Markdown response log. Workflow readiness is administrative only and does not establish scientific adequacy or predict committee acceptance.
