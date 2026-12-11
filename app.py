@@ -1203,7 +1203,7 @@ Document where the AI succeeded, failed, and what validation caught the failures
         st.info("The skill is validation of AI outputs, not prompt engineering.")
     # ----- Language-specific exercises -----
     lang = st.session_state.get("model_language", "R")
-    if topic.startswith("3") or stage.startswith("3"):
+    if topic.startswith("3"):
         st.subheader(f"Language-specific task ({lang})")
         if lang == "R":
             st.write("""**R exercise (heemod / hesim):**
