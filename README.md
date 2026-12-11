@@ -6,6 +6,10 @@ Enhanced personal learning prototype for experienced HEOR / Market Access profes
 
 **Markets covered:** US, England (NICE), Scotland (SMC), Canada (CDA), France, Germany, Italy, Spain, Ireland.
 
+## Guided HEOR Project Studios
+
+The five practical Big Projects now open as guided studios with 12 required work products, evidence-register and model-QA expectations, self-review rubric, reviewer feedback, and portable versioned JSON export/import. Completion means all work-product sections have substantive drafts; it is not a quality or competency judgement. Current workspaces are session-scoped, so learners should export JSON to retain work across sessions. See [docs/heor-project-studios.md](docs/heor-project-studios.md).
+
 ## HEOR Academy
 
 The Learn navigation now includes a dedicated HEOR Academy with ten-stage graduate and entry-level professional pathways, stable curriculum identifiers, primary/secondary skill-domain tagging, and an interactive diagnostic decision-tree and comparative cohort Markov workbench. The modelling engines validate transition matrices and cohort conservation, apply half-cycle correction, compare strategies using incremental net monetary benefit, and provide an introductory transition-parameter PSA/CEAC. See [docs/heor-academy.md](docs/heor-academy.md) for method assumptions and current limitations. Academy completion is currently session-scoped; account-level persistence and reviewer-verified mastery are planned separately.
