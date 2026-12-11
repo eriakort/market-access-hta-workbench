@@ -738,7 +738,12 @@ authenticated_user = require_authenticated_user() if st.runtime.exists() else No
 
 def save_progress(progress):
     """Persist progress through the current user's JWT and database RLS."""
-    save_user_progress(progress)
+    try:
+        save_user_progress(progress)
+        return True
+    except Exception as exc:
+        st.error(f"Progress could not be saved to your account: {exc}")
+        return False
 
 
 
@@ -1121,10 +1126,12 @@ Save your notes — this becomes a portfolio piece.""")
         st.write("")
         st.write("")
         if st.button("Mark complete", key=f"complete_{stage.split('.', 1)[0]}"):
-            progress["training"].add(stage.split(".", 1)[0])
-            save_progress(progress)
-            st.success("Stage marked complete and saved!")
-            st.rerun()
+            stage_id = stage.split(".", 1)[0]
+            progress["training"].add(stage_id)
+            if save_progress(progress):
+                st.success("Stage marked complete and saved to your account.")
+                st.rerun()
+            progress["training"].discard(stage_id)
         if stage.split(".", 1)[0] in completed:
             st.success("✓ Completed")
 
@@ -1461,10 +1468,12 @@ End Sub
     st.markdown("---")
     notes = st.text_area("Your notes", height=140, key=f"entry_notes_{topic[:1]}")
     if st.button("Mark complete", key=f"entry_complete_{topic[:1]}"):
-        progress["entry"].add(topic[:1])
-        save_progress(progress)
-        st.success("Module marked complete and saved!")
-        st.rerun()
+        topic_id = topic[:1]
+        progress["entry"].add(topic_id)
+        if save_progress(progress):
+            st.success("Module marked complete and saved to your account.")
+            st.rerun()
+        progress["entry"].discard(topic_id)
     if topic[:1] in completed:
         st.success("✓ Completed")
 
@@ -1550,11 +1559,16 @@ elif module == "progress":
     show_track("entrylevel", "entry")
 
     st.markdown("---")
-    if st.button("Reset all progress"):
-        st.session_state["persistent_progress"] = {"training": set(), "entry": set()}
-        save_progress(st.session_state["persistent_progress"])
-        st.success("Progress reset.")
-        st.rerun()
+    if st.button("Reset training-track progress"):
+        previous = st.session_state["persistent_progress"]
+        reset = dict(previous)
+        reset["training"] = set()
+        reset["entry"] = set()
+        st.session_state["persistent_progress"] = reset
+        if save_progress(reset):
+            st.success("Training-track progress reset. Academy and other account records were preserved.")
+            st.rerun()
+        st.session_state["persistent_progress"] = previous
 
 elif module == "missions":
     page_header("Learn · Missions", "Practice missions",
