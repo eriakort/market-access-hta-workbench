@@ -376,14 +376,15 @@ def _render_password_update(session: dict) -> None:
                 st.error(str(exc))
 
 def require_authenticated_user() -> dict | None:
-    """Render the account gate and return the verified Supabase user."""
-    cfg = settings()
-    if not cfg["url"] or not cfg["key"]:
-        st.error("Account sign-in is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to the deployment secrets.")
-        st.stop()
-
+    """Render the account gate and return the verified user or session-only guest."""
     if st.session_state.get("ma_guest_mode"):
         return _guest_user()
+
+    cfg = settings()
+    if not cfg["url"] or not cfg["key"]:
+        st.error("Account sign-in is not configured. You can still continue as a guest.")
+        _render_login()
+        st.stop()
 
     code = st.query_params.get("code")
     state_id = st.query_params.get("ma_oauth_state")
