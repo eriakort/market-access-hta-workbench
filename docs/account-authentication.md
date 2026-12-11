@@ -204,3 +204,10 @@ Use two separate test accounts and verify:
 
 Provider buttons will only work after their corresponding provider credentials
 and callback URLs have been configured in the Supabase and provider dashboards.
+
+
+## OAuth callback reliability and diagnostics
+
+The OAuth callback is processed by the Streamlit app using the Supabase authorization code and the matching PKCE verifier. The verifier is held in a short-lived, one-time transaction store (15-minute expiry), with a same-session fallback. It is never written to application logs. Callback failures now show a bounded provider error or a safe application reference instead of silently returning to the sign-in screen.
+
+The transaction store is process-local. The same-session fallback helps when Streamlit reruns while retaining the browser session, but it does not provide cross-replica durability. If the hosting platform routes the callback to a different process or restarts the app during the 15-minute window, the transaction may be unavailable and the user must retry. A truly multi-replica deployment needs a shared, server-side transaction store (for example Redis or a narrowly scoped server-side Supabase function); do not store PKCE verifiers in browser-visible query parameters or expose a service-role key to the Streamlit client.
