@@ -148,7 +148,7 @@ TRAINING_CATALOG = {
 
 # ---------- Page Config & Custom CSS ----------
 st.set_page_config(
-    page_title="Market Access HTA Workbench",
+    page_title="HEMA Workbench",
     layout="wide",
     page_icon="💊",
     initial_sidebar_state="expanded"
@@ -770,7 +770,7 @@ with st.sidebar:
         '<div class="ma-brand"><span class="ma-brand-mark">'
         '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" '
         'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-5 4 4 8-8"></path>'
-        '<path d="M15 8h5v5"></path></svg></span><span><div class="ma-brand-name">MA Workbench</div>'
+        '<path d="M15 8h5v5"></path></svg></span><span><div class="ma-brand-name">HEMA Workbench</div>'
         '<div class="ma-brand-sub">HEOR → Market Access</div></span></div>',
         unsafe_allow_html=True,
     )
@@ -815,7 +815,7 @@ st.session_state.setdefault("visited", set()).add(module)
 
 if module == "home":
     page_header(
-        "Market Access Workbench", "Practise market access the way payers decide",
+        "HEMA Workbench", "Practise market access the way payers decide",
         "Tirzepatide across nine markets, plus an EU oncology JCA case. Every input is editable, and every "
         "policy fact carries its source and the date it was checked.", hero=True)
     b1, b2, _ = st.columns([1, 1.25, 3])
