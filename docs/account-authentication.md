@@ -48,7 +48,7 @@ The migrations create:
 - `public.ma_user_progress` — versioned JSON progress payload.
 - `public.ma_project_workspaces` — one JSON workspace per user and project.
 
-All three tables have Row Level Security enabled. Policies restrict reads and
+All three tables have Row Level Security enabled. Anonymous table grants are revoked, and authenticated grants are limited to the operations each table needs. Policies restrict reads and
 writes to the row whose `user_id` equals `auth.uid()`, and explicitly reject
 anonymous Supabase sessions (this project has anonymous sign-in enabled for
 another application). Update policies include both `USING` and `WITH CHECK`
