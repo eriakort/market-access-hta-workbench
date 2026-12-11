@@ -95,12 +95,11 @@ For local development use `MARKET_ACCESS_APP_URL = "http://localhost:8501"`.
 In the Supabase Dashboard for this project:
 
 1. Open **Authentication → URL Configuration**.
-2. Set **Site URL** to the deployed Streamlit app URL.
-3. Add a host-restricted query-string pattern for the app callback, for example
-   `https://YOUR-APP-HOST.streamlit.app/**`. The app adds a random one-time
-   `ma_oauth_state` query parameter so the PKCE verifier can be recovered
-   safely after the browser returns from the identity provider.
-4. For local testing, add `http://localhost:8501/**`.
+2. **Do not change the shared project's global Site URL just for this Workbench.**
+   It may be used by other applications in the same Supabase project.
+3. Add this exact host-restricted callback pattern to **Redirect URLs**:
+   `https://market-access-hta-workbench-yxtldh6qucvmvxgytrh2b2.streamlit.app/**`.
+4. For local testing, add `http://localhost:8501/**` only if needed.
 
 The deployed Streamlit hostname is also the code fallback if the secret is
 missing. Explicitly setting `MARKET_ACCESS_APP_URL` is still recommended.
