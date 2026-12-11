@@ -14,7 +14,7 @@ import secrets
 import threading
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 import streamlit as st
@@ -256,16 +256,13 @@ def _render_login() -> None:
                 reset = st.form_submit_button("Send password reset email")
             if reset:
                 try:
-                    verifier = secrets.token_urlsafe(48)
-                    challenge = pkce_challenge(verifier)
-                    st.session_state.pop("ma_oauth_verifier", None)
-                    st.session_state["ma_recovery_verifier"] = verifier
-                    from urllib.parse import quote
-                    redirect = quote(settings()["app_url"], safe="")
+                    state_id, verifier = _new_pkce_transaction("recovery")
+                    callback = f"{settings()['app_url']}?ma_oauth_state={state_id}"
+                    redirect = quote(callback, safe="")
                     _request(
                         "POST", f"/auth/v1/recover?redirect_to={redirect}",
                         payload={"email": reset_email.strip(),
-                                 "code_challenge": challenge,
+                                 "code_challenge": pkce_challenge(verifier),
                                  "code_challenge_method": "s256"},
                     )
                     st.success("If the account exists, a password-reset email has been sent.")
@@ -336,9 +333,10 @@ def require_authenticated_user() -> dict | None:
         st.stop()
 
     code = st.query_params.get("code")
-    if code and (st.session_state.get("ma_oauth_verifier") or st.session_state.get("ma_recovery_verifier")):
+    state_id = st.query_params.get("ma_oauth_state")
+    if code and state_id:
         try:
-            _exchange_oauth_code(code)
+            _exchange_oauth_code(code, state_id)
         except AuthError as exc:
             st.error(str(exc))
             st.query_params.clear()
