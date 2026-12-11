@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from urllib.parse import quote
 
 import streamlit as st
@@ -59,7 +60,8 @@ def save_user_progress(progress: dict) -> None:
     rest_request(
         "POST",
         "/rest/v1/ma_user_progress?on_conflict=user_id",
-        {"user_id": user_id, "payload": payload, "schema_version": 1},
+        {"user_id": user_id, "payload": payload, "schema_version": 1,
+         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
         prefer="resolution=merge-duplicates,return=minimal",
     )
 
@@ -88,6 +90,7 @@ def save_project_workspace(workspace: dict) -> None:
         "POST",
         "/rest/v1/ma_project_workspaces?on_conflict=user_id,project_id",
         {"user_id": user_id, "project_id": clean["project_id"],
-         "project_name": clean["project_name"], "payload": clean},
+         "project_name": clean["project_name"], "payload": clean,
+         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
         prefer="resolution=merge-duplicates,return=minimal",
     )
