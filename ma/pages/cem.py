@@ -7,6 +7,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ma import cem
+from ma.model_workspaces import new_workspace, export_workspace, validate_workspace
+from ma.account_data import load_model_workspaces, save_model_workspace, delete_model_workspace
 from ma.ui import page_header, pill_html, section_title, tile_html
 
 TEAL, GREY, RED = "#0F766E", "#94A3B8", "#B91C1C"
@@ -282,11 +284,118 @@ def _objections_tab(params, threshold):
     st.caption("Model answers are practice guidance written for this app, not quotes from any agency.")
 
 
+
+_CEM_WIDGET_KEYS = {
+    "p_prog": "cem_pprog", "p_die_pf": "cem_pdpf", "p_die_prog": "cem_pdp",
+    "hr": "cem_hr", "hr_lo": "cem_hrlo", "hr_hi": "cem_hrhi",
+    "c_drug": "cem_cdrug", "c_comp": "cem_ccomp", "c_pf": "cem_cpf",
+    "c_prog": "cem_cprog", "u_pf": "cem_upf", "u_prog": "cem_uprog",
+    "horizon": "cem_hor", "dr_cost": "cem_drc", "dr_qaly": "cem_drq",
+    "waning": "cem_wane", "max_tx_years": "cem_maxtx",
+}
+
+def _apply_pending_workspace():
+    pending = st.session_state.pop("cem_pending_workspace", None)
+    if not pending:
+        return
+    inputs = pending.get("inputs", {})
+    for field, key in _CEM_WIDGET_KEYS.items():
+        if field in inputs:
+            value = inputs[field]
+            if field in ("dr_cost", "dr_qaly"):
+                value = round(float(value) * 100, 2)
+            st.session_state[key] = value
+    if "threshold" in inputs:
+        st.session_state["cem_thr"] = inputs["threshold"]
+
+def _workspace_manager(params, threshold):
+    st.markdown("### Saved model workspaces")
+    st.caption("Save the current inputs with assumptions and source notes. Reopening recalculates the model; saved outputs are not treated as authoritative.")
+    guest = bool(st.session_state.get("ma_guest_mode"))
+    if guest:
+        st.info("Guest workspaces are temporary to this browser session. Export JSON to keep a copy.")
+    current = {key: value for key, value in params.items() if key in _CEM_WIDGET_KEYS}
+    current["threshold"] = threshold
+    with st.expander("Save current scenario", expanded=False):
+        name = st.text_input("Workspace name", value="Untitled CEA scenario", key="cem_ws_new_name")
+        assumptions = st.text_area("Structural and parameter assumptions", key="cem_ws_new_assumptions")
+        sources = st.text_area("Source notes / provenance", key="cem_ws_new_sources")
+        if st.button("Save current model", key="cem_ws_save"):
+            try:
+                item = new_workspace("cost_effectiveness", name, current, assumptions, sources)
+                save_model_workspace(item)
+                st.success(f"Saved “{item['name']}”.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Could not save workspace: {exc}")
+    try:
+        items = load_model_workspaces("cost_effectiveness")
+    except Exception as exc:
+        st.error(f"Could not load saved workspaces: {exc}")
+        items = []
+    if not items:
+        st.caption("No saved CEA workspaces yet.")
+        return
+    by_id = {item["workspace_id"]: item for item in items}
+    selected_id = st.selectbox("Saved scenarios", list(by_id),
+        format_func=lambda key: f"{by_id[key]['name']} · updated {by_id[key]['updated_at'][:10]}",
+        key="cem_ws_selected")
+    selected = by_id[selected_id]
+    a, b, d = st.columns(3)
+    if a.button("Open / recalculate", key="cem_ws_open", use_container_width=True):
+        st.session_state["cem_pending_workspace"] = selected
+        st.rerun()
+    if b.button("Duplicate", key="cem_ws_duplicate", use_container_width=True):
+        try:
+            copy = new_workspace("cost_effectiveness", f"{selected['name']} copy",
+                                 selected["inputs"], selected["assumptions"], selected["source_notes"])
+            save_model_workspace(copy)
+            st.success("Workspace duplicated.")
+            st.rerun()
+        except Exception as exc:
+            st.error(f"Could not duplicate workspace: {exc}")
+    if d.button("Delete", key="cem_ws_delete", use_container_width=True):
+        try:
+            delete_model_workspace(selected_id)
+            st.success("Workspace deleted.")
+            st.rerun()
+        except Exception as exc:
+            st.error(f"Could not delete workspace: {exc}")
+    rename_col, export_col = st.columns(2)
+    new_name = rename_col.text_input("Rename selected workspace", value=selected["name"], key="cem_ws_rename")
+    if rename_col.button("Save name", key="cem_ws_rename_btn"):
+        try:
+            renamed = validate_workspace({**selected, "name": new_name,
+                "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds")})
+            save_model_workspace(renamed)
+            st.success("Workspace renamed.")
+            st.rerun()
+        except Exception as exc:
+            st.error(f"Could not rename workspace: {exc}")
+    export_col.download_button("Export selected workspace (JSON)", export_workspace(selected),
+        file_name=f"{selected['workspace_id']}.json", mime="application/json",
+        key="cem_ws_export", use_container_width=True)
+    upload = st.file_uploader("Import workspace JSON", type=["json"], key="cem_ws_import")
+    if st.button("Import workspace", disabled=upload is None, key="cem_ws_import_btn"):
+        try:
+            if upload is None:
+                return
+            from ma.model_workspaces import import_workspace
+            imported = import_workspace(upload.getvalue(), "cost_effectiveness")
+            save_model_workspace(imported)
+            st.success("Workspace imported.")
+            st.rerun()
+        except Exception as exc:
+            st.error(f"Could not import workspace: {exc}")
+
+
 def render():
+    _apply_pending_workspace()
     page_header("Analyse · Cost-effectiveness model", "Build, stress-test and defend a CEM",
                 "A three-state Markov model you can edit, with one-way and probabilistic sensitivity analysis, "
                 "country localisation and the objections payers raise.", chip="Illustrative inputs")
     params, threshold = _inputs()
+    _workspace_manager(params, threshold)
     tabs = st.tabs(["Results", "One-way sensitivity", "Probabilistic", "Localise", "Payer objections"])
     with tabs[0]:
         _build_tab(params, threshold)
