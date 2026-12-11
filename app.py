@@ -45,6 +45,7 @@ if "model_language" not in st.session_state:
 # ---------- Big Projects (real-world HEOR scenarios) ----------
 BIG_PROJECTS = {
     "1. Replicate & Critique a Published Obesity CEA": {
+        "brief": "templates/projects/01_obesity_cea_brief.md",
         "category": "HEOR",
         "duration": "2–3 weeks",
         "real_world": "NICE TA1026 (tirzepatide) or similar public obesity appraisal",
@@ -63,6 +64,7 @@ BIG_PROJECTS = {
         ]
     },
     "2. Oncology Partitioned Survival from Public Trial Data": {
+        "brief": "templates/projects/02_oncology_ps_brief.md",
         "category": "HEOR",
         "duration": "2–4 weeks",
         "real_world": "Any published oncology trial with OS/PFS curves (e.g. public NICE or CADTH oncology appraisal)",
@@ -81,6 +83,7 @@ BIG_PROJECTS = {
         ]
     },
     "3. Budget Impact + Affordability Memo for a High-Cost Therapy": {
+        "brief": "templates/projects/03_bim_memo_brief.md",
         "category": "HEOR + Market Access",
         "duration": "1–2 weeks",
         "real_world": "Gene therapy or CAR-T style one-time high-cost intervention",
@@ -113,8 +116,34 @@ BIG_PROJECTS = {
             "Propose an England net price that supports an acceptable ICER.",
             "Run the ERP cascade under two different launch sequences.",
             "Quantify the price erosion difference.",
-            "Recommend a sequence and corridor with a short justification."
-        ]
+            "Recommend a sequence and corridor with a short justification.",
+            "Sub-task: Test sensitivity to one confidential discount assumption.",
+            "Sub-task: Identify which market is the binding constraint on the corridor."
+        ],
+        "template": "templates/markov_skeleton",
+        "brief": "templates/projects/04_price_corridor_brief.md"
+    },
+    "5. Model Audit of a Published Evaluation": {
+        "category": "HEOR",
+        "duration": "1–2 weeks",
+        "real_world": "Any public Excel model or detailed methods section from a NICE/CADTH appraisal",
+        "goal": "Conduct a structured audit, document discrepancies, and re-estimate the ICER after corrections.",
+        "understanding_focus": [
+            "Which types of errors (structural vs parameter vs coding) most often change decisions?",
+            "How do you prioritize findings for a reviewer?",
+            "What documentation makes a model auditable?"
+        ],
+        "steps": [
+            "Obtain the model or reconstruct key calculations from the public report.",
+            "Trace every major formula or calculation back to its source input.",
+            "Test extreme values (probabilities of 0 and 1, very large costs).",
+            "Document at least three discrepancies or unclear assumptions in an audit log.",
+            "Propose corrections and show the impact on the ICER.",
+            "Sub-task: Classify each finding as structural, parameter, or implementation.",
+            "Sub-task: Write a short summary a non-modeler could understand."
+        ],
+        "template": "templates/markov_skeleton",
+        "brief": "templates/projects/05_model_audit_brief.md"
     }
 }
 
@@ -1531,6 +1560,26 @@ elif module == "bigprojects":
     st.markdown("### Steps")
     for i, step in enumerate(p["steps"], 1):
         st.write(f"{i}. {step}")
+
+    st.markdown("---")
+    # Downloads
+    col_a, col_b = st.columns(2)
+    with col_a:
+        brief_path = p.get("brief", f"templates/projects/0{list(BIG_PROJECTS.keys()).index(project_name)+1}_brief.md")
+        try:
+            with open(brief_path, "rb") as f:
+                st.download_button("Download project brief", f.read(), file_name=brief_path.split("/")[-1], key=f"brief_{project_name}")
+        except Exception:
+            st.caption("Brief file not found locally.")
+    with col_b:
+        lang = st.session_state.get("model_language", "R")
+        ext = {"R": ".R", "Python": ".py", "Excel / VBA": ".xlsx"}.get(lang, ".R")
+        tmpl = f"templates/markov_skeleton{ext}"
+        try:
+            with open(tmpl, "rb") as f:
+                st.download_button(f"Download {lang} skeleton", f.read(), file_name=tmpl.split("/")[-1], key=f"tmpl_{project_name}")
+        except Exception:
+            st.caption("Template not found.")
 
     st.markdown("---")
     st.subheader("Your project notes")
