@@ -41,6 +41,83 @@ if "persistent_progress" not in st.session_state:
 if "model_language" not in st.session_state:
     st.session_state["model_language"] = "R"
 
+
+# ---------- Big Projects (real-world HEOR scenarios) ----------
+BIG_PROJECTS = {
+    "1. Replicate & Critique a Published Obesity CEA": {
+        "category": "HEOR",
+        "duration": "2–3 weeks",
+        "real_world": "NICE TA1026 (tirzepatide) or similar public obesity appraisal",
+        "goal": "Independently reconstruct the decision problem, build a simple model, and identify at least three assumptions that materially affect the ICER.",
+        "understanding_focus": [
+            "Why did the agency choose this comparator and time horizon?",
+            "Which structural choice (half-cycle, tunnel states, weight regain) most changes the result?",
+            "What evidence was missing or weak, and how did the committee handle it?"
+        ],
+        "steps": [
+            "Download the public committee papers or final guidance.",
+            "Reconstruct the decision problem (perspective, comparators, horizon, discount rate) before looking at the model.",
+            "Build a simplified decision tree or Markov in your chosen language using the template.",
+            "Run DSA on the three parameters you believe are most uncertain.",
+            "Write a 1-page critique: three assumptions that could flip the decision and why."
+        ]
+    },
+    "2. Oncology Partitioned Survival from Public Trial Data": {
+        "category": "HEOR",
+        "duration": "2–4 weeks",
+        "real_world": "Any published oncology trial with OS/PFS curves (e.g. public NICE or CADTH oncology appraisal)",
+        "goal": "Extract survival data, fit simple curves, and build a partitioned survival model that a reviewer could audit.",
+        "understanding_focus": [
+            "Why partitioned survival is preferred over Markov for many oncology indications.",
+            "How curve choice (exponential vs Weibull vs spline) changes long-term extrapolation.",
+            "What the committee questioned about immature data or crossover."
+        ],
+        "steps": [
+            "Obtain digitized or published KM data for OS and PFS.",
+            "Fit at least two parametric curves and justify your base-case choice.",
+            "Build a simple partitioned survival model (OS, PFS, ToT).",
+            "Test the impact of different extrapolation assumptions on the ICER.",
+            "Prepare a short defense of your structural and extrapolation choices."
+        ]
+    },
+    "3. Budget Impact + Affordability Memo for a High-Cost Therapy": {
+        "category": "HEOR + Market Access",
+        "duration": "1–2 weeks",
+        "real_world": "Gene therapy or CAR-T style one-time high-cost intervention",
+        "goal": "Show that a favorable ICER can still create an unaffordable year-1 budget impact, and propose a practical access solution.",
+        "understanding_focus": [
+            "Difference between value (ICER) and affordability (BIM/PMPM).",
+            "How uptake uncertainty and eligible population size drive year-1 impact.",
+            "Why payers often require MEAs or phased access even when cost-effectiveness is acceptable."
+        ],
+        "steps": [
+            "Use or adapt the BIM simulator with a high net price and low initial uptake.",
+            "Create base, optimistic, and worst-case uptake scenarios.",
+            "Calculate Year-1 and Year-3 PMPM.",
+            "Write a 1-page memo to a fictional payer explaining the affordability risk and proposing one MEA or restriction.",
+            "Quantify how your proposal changes the Year-1 PMPM."
+        ]
+    },
+    "4. Multi-Market Price Corridor & Launch Sequence": {
+        "category": "Market Access",
+        "duration": "1–2 weeks",
+        "real_world": "External reference pricing cascades (France, Germany, Canada, Spain, etc.)",
+        "goal": "Design a launch sequence and net-price corridor that remains viable after ERP effects.",
+        "understanding_focus": [
+            "Which countries are price setters vs price takers.",
+            "How confidential discounts interact with list-price referencing.",
+            "Why launching in a low-price market first can destroy value elsewhere."
+        ],
+        "steps": [
+            "Choose 4–5 markets and note their ERP rules (or simplified teaching rules in the app).",
+            "Propose an England net price that supports an acceptable ICER.",
+            "Run the ERP cascade under two different launch sequences.",
+            "Quantify the price erosion difference.",
+            "Recommend a sequence and corridor with a short justification."
+        ]
+    }
+}
+
 # ---------- Training catalog (aligned with craft-based modeling curriculum) ----------
 TRAINING_CATALOG = {
     "training": {
@@ -593,7 +670,7 @@ from ma.pages import portfolio_scenario as portfolio_scenario_page
 from ma.pages import objection_tracker as objection_tracker_page
 
 MODULE_GROUPS = [
-    ("Learn", ["home", "training", "entrylevel", "progress", "missions", "interview", "radar"]),
+    ("Learn", ["home", "training", "entrylevel", "bigprojects", "progress", "missions", "interview", "radar"]),
     ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "submission", "country_access", "bim",
                  "forecast", "erp", "launch", "portfolio_scenario"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
@@ -604,6 +681,7 @@ MODULE_LABELS = {
     "home": "Home & learning path",
     "training": "Training path: modeling foundations",
     "entrylevel": "Entry-level track",
+    "bigprojects": "Big projects",
     "progress": "My progress",
     "missions": "Missions",
     "interview": "Interview prep",
@@ -1419,6 +1497,45 @@ End Sub
         st.write(f"Open a modeling module for a {lang}-specific exercise.")
 
     st.text_area(f"Your {lang} notes", height=80, key="lang_ex_notes")
+
+
+elif module == "bigprojects":
+    page_header("Learn · Big Projects", "Real-world HEOR scenarios",
+                "Multi-week projects grounded in public HTA practice. Focus is on understanding decisions, not just building models.")
+    if "bigproject_completed" not in st.session_state:
+        st.session_state["bigproject_completed"] = set()
+    completed = st.session_state["bigproject_completed"]
+    st.progress(len(completed) / len(BIG_PROJECTS))
+    st.caption(f"Progress: {len(completed)} / {len(BIG_PROJECTS)} projects marked complete")
+
+    project_name = st.selectbox("Select a project", list(BIG_PROJECTS.keys()))
+    p = BIG_PROJECTS[project_name]
+
+    col1, col2 = st.columns([2, 1])
+    with col1:
+        st.subheader(project_name)
+        st.write(f"**Category:** {p['category']}  ·  **Suggested duration:** {p['duration']}")
+        st.write(f"**Real-world grounding:** {p['real_world']}")
+        st.write(f"**Goal:** {p['goal']}")
+    with col2:
+        if project_name in completed:
+            st.success("✓ Marked complete")
+        if st.button("Mark project complete", key="bp_complete"):
+            st.session_state["bigproject_completed"].add(project_name)
+            st.rerun()
+
+    st.markdown("### Understanding focus")
+    for q in p["understanding_focus"]:
+        st.write(f"- {q}")
+
+    st.markdown("### Steps")
+    for i, step in enumerate(p["steps"], 1):
+        st.write(f"{i}. {step}")
+
+    st.markdown("---")
+    st.subheader("Your project notes")
+    notes = st.text_area("Capture key insights, assumptions, and open questions", height=160, key=f"bp_notes_{project_name}")
+    st.caption("These notes stay in the session. Copy them into a document for your portfolio.")
 
 elif module == "progress":
     page_header("Learn · My Progress & Catalog", "HEOR vs Market Access skills",
