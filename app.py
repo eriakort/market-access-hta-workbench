@@ -524,11 +524,12 @@ from ma.pages import psa as psa_page
 from ma.pages import jca_planner as jca_planner_page
 from ma.pages import evidence_synthesis as evidence_synthesis_page
 from ma.pages import launch_readiness as launch_readiness_page
+from ma.pages import portfolio_scenario as portfolio_scenario_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
     ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "submission", "country_access", "bim",
-                 "forecast", "erp", "launch"]),
+                 "forecast", "erp", "launch", "portfolio_scenario"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "jca_planner", "itc", "synthesis"]),
     ("Practise", ["artefacts", "objections", "payergame", "critique", "dashboard", "competency", "professional_development", "kpi", "dossier_workflow"]),
@@ -558,6 +559,7 @@ MODULE_LABELS = {
     "critique": "Critique the submission",
     "erp": "Price referencing (ERP)",
     "launch": "Launch readiness & sequencing",
+    "portfolio_scenario": "Integrated portfolio planner",
     "coverage": "US coverage & UTM",
     "gtn": "Gross-to-net",
     "negotiation": "Negotiation simulator",
@@ -1083,6 +1085,9 @@ elif module == "erp":
 
 elif module == "launch":
     launch_readiness_page.render()
+
+elif module == "portfolio_scenario":
+    portfolio_scenario_page.render()
 
 elif module == "jca":
     page_header("Europe · EU Joint Clinical Assessment", "Anticipate the PICOs before they find you",
