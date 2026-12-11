@@ -40,14 +40,20 @@ def load_user_progress() -> dict:
     return progress
 
 
-def save_user_progress(progress: dict) -> None:
-    user_id = _user_id()
+def serialise_progress(progress: dict) -> dict:
+    """Convert session values into JSON-safe account payloads."""
     payload = {}
     for key, value in progress.items():
         if isinstance(value, set):
             payload[key] = sorted(value)
         elif isinstance(value, (dict, list, str, int, float, bool)) or value is None:
             payload[key] = value
+    return payload
+
+
+def save_user_progress(progress: dict) -> None:
+    user_id = _user_id()
+    payload = serialise_progress(progress)
     rest_request(
         "POST",
         "/rest/v1/ma_user_progress?on_conflict=user_id",
