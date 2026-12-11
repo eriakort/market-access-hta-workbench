@@ -61,7 +61,7 @@ def settings() -> dict:
     return {
         "url": _setting("SUPABASE_URL", DEFAULT_SUPABASE_URL).rstrip("/"),
         "key": _setting("SUPABASE_PUBLISHABLE_KEY", DEFAULT_SUPABASE_PUBLISHABLE_KEY),
-        "app_url": _setting("MARKET_ACCESS_APP_URL", "http://localhost:8501").rstrip("/"),
+        "app_url": _setting("MARKET_ACCESS_APP_URL", "https://market-access-hta-workbench-yxtldh6qucvmvxgytrh2b2.streamlit.app").rstrip("/"),
     }
 
 
@@ -94,9 +94,16 @@ def _request(method: str, path: str, payload: dict | None = None,
     except HTTPError as exc:
         try:
             detail = json.loads(exc.read().decode("utf-8"))
+            code = str(detail.get("code") or detail.get("error_code") or "")
             message = detail.get("msg") or detail.get("message") or detail.get("error_description") or detail.get("error")
         except Exception:
-            message = None
+            code, message = "", None
+        if code == "email_not_confirmed" or "email not confirmed" in str(message or "").lower():
+            message = "Your email address has not been confirmed. Open the confirmation email and follow its link, then return here to sign in."
+        elif code == "invalid_credentials" or "invalid login credentials" in str(message or "").lower():
+            message = "Email or password was not accepted. Check the email address and password. If you registered recently, confirm your email first or use password recovery."
+        elif "provider is not enabled" in str(message or "").lower():
+            message = "This sign-in provider is not enabled for the Workbench yet. Use email/password or Continue as guest, or ask the administrator to finish provider setup."
         raise AuthError(str(message or f"Supabase request failed ({exc.code}).")) from None
     except (URLError, TimeoutError, OSError):
         raise AuthError("Could not reach Supabase. Check the connection and try again.") from None
@@ -215,10 +222,51 @@ def _profile(user_id: str) -> dict | None:
     return rows[0] if rows else None
 
 
+
+def initialise_guest_session() -> None:
+    """Start an isolated, session-only guest workspace without creating an Auth user."""
+    from ma.progress import empty_progress
+
+    progress = empty_progress()
+    progress.update({"training": set(), "entry": set(), "academy_completed": set()})
+    st.session_state["ma_guest_mode"] = True
+    st.session_state.pop(SESSION_KEY, None)
+    st.session_state["ma_data_owner"] = "guest"
+    st.session_state["persistent_progress"] = progress
+    st.session_state["academy_completed"] = set()
+    st.session_state["heor_project_workspaces"] = {}
+    st.session_state["heor_project_workspaces_saved"] = {}
+
+
+def _guest_user() -> dict:
+    """Render guest-session controls and return a non-authenticated guest identity."""
+    with st.sidebar:
+        st.markdown("---")
+        st.caption("Guest session · not signed in")
+        st.info("Your work is temporary and will be lost when this browser session ends. Create an account to save progress across sessions.")
+        if st.button("Exit guest mode · Sign in", key="ma_exit_guest", use_container_width=True):
+            for key in list(st.session_state.keys()):
+                if key.startswith("ma_") or key in (
+                    "persistent_progress", "academy_completed",
+                    "heor_project_workspaces", "heor_project_workspaces_saved",
+                ):
+                    st.session_state.pop(key, None)
+            st.rerun()
+    return {"id": "guest", "is_guest": True, "email": None}
+
+
 def _render_login() -> None:
     st.title("Market Access HTA Workbench")
     st.subheader("Sign in or create your account")
-    st.write("Your learning progress and HEOR project workspaces are saved to your account.")
+    st.write("Sign in to save progress and project workspaces to your account, or explore the Workbench as a guest.")
+    guest_col, guest_info = st.columns([1, 2])
+    with guest_col:
+        if st.button("Continue as guest", type="primary", use_container_width=True):
+            initialise_guest_session()
+            st.rerun()
+    with guest_info:
+        st.caption("Guest access requires no account. Guest work is kept only in this browser session and is not saved to Supabase.")
+    st.divider()
     social1, social2, social3 = st.columns(3)
     providers = [
         (social1, "Continue with Google", "google", "openid email profile"),
@@ -283,6 +331,8 @@ def _render_login() -> None:
                 st.error("Choose a username with at least 3 characters.")
             elif not valid_username(username):
                 st.error("Username must be 3–32 characters and use letters, numbers, underscores or hyphens.")
+            elif not email.strip() or "@" not in email:
+                st.error("Enter a valid email address.")
             elif not valid_password(password):
                 st.error("Use a password with at least 10 characters.")
             elif password != confirm:
@@ -332,13 +382,21 @@ def require_authenticated_user() -> dict | None:
         st.error("Account sign-in is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to the deployment secrets.")
         st.stop()
 
+    if st.session_state.get("ma_guest_mode"):
+        return _guest_user()
+
     code = st.query_params.get("code")
     state_id = st.query_params.get("ma_oauth_state")
+    callback_error = st.query_params.get("error_description") or st.query_params.get("error")
+    if callback_error:
+        safe_error = str(callback_error).replace("+", " ")
+        st.error(f"Sign-in could not be completed: {safe_error}. You can try again or continue as a guest.")
+        st.query_params.clear()
     if code and state_id:
         try:
             _exchange_oauth_code(code, state_id)
         except AuthError as exc:
-            st.error(str(exc))
+            st.error(f"Social sign-in could not be completed: {exc} You can try again or continue as a guest.")
             st.query_params.clear()
 
     session = st.session_state.get(SESSION_KEY) or {}
