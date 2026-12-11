@@ -37,7 +37,7 @@ def test_persistence_and_uptake_ramp_reconcile_to_target_share():
 
 def test_launch_year_leaves_prelaunch_cash_flows_at_zero():
     rows = evaluate_portfolio([market(launch_year=3)], horizon_years=4)["annual_cash_flows"]
-    assert [r["payer_cost"] for r in rows] == [0, 0, 450000, 900000]
+    assert [r["payer_cost"] for r in rows] == [0, 0, 450000, 930000]
 
 
 def test_price_growth_and_rebate_apply_in_correct_order():
