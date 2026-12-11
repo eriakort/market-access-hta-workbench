@@ -697,9 +697,10 @@ from ma.pages import evidence_synthesis as evidence_synthesis_page
 from ma.pages import launch_readiness as launch_readiness_page
 from ma.pages import portfolio_scenario as portfolio_scenario_page
 from ma.pages import objection_tracker as objection_tracker_page
+from ma.pages import academy as academy_page
 
 MODULE_GROUPS = [
-    ("Learn", ["home", "training", "entrylevel", "bigprojects", "progress", "missions", "interview", "radar"]),
+    ("Learn", ["home", "academy", "training", "entrylevel", "bigprojects", "progress", "missions", "interview", "radar"]),
     ("Analyse", ["hta", "icer", "cem", "psa", "markov", "audit", "evidence", "rwe", "submission", "country_access", "bim",
                  "forecast", "erp", "launch", "portfolio_scenario"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
@@ -708,6 +709,7 @@ MODULE_GROUPS = [
 ]
 MODULE_LABELS = {
     "home": "Home & learning path",
+    "academy": "HEOR Academy · modelling curriculum",
     "training": "Training path: modeling foundations",
     "entrylevel": "Entry-level track",
     "bigprojects": "Big projects",
@@ -819,6 +821,9 @@ if module == "home":
     b1, b2, _ = st.columns([1, 1.25, 3])
     b1.button("Start a mission", type="primary", on_click=go_to, args=("missions",), use_container_width=True)
     b2.button("Open HTA comparator", on_click=go_to, args=("hta",), use_container_width=True)
+
+elif module == "academy":
+    academy_page.render()
 
 elif module == "training":
     page_header("Learn · Training Path", "Modeling foundations",
@@ -1125,16 +1130,16 @@ Save your notes — this becomes a portfolio piece.""")
     st.markdown("---")
     col_a, col_b = st.columns([3, 1])
     with col_a:
-        notes = st.text_area("Your notes for this stage", height=140, key=f"notes_{stage[:2]}")
+        notes = st.text_area("Your notes for this stage", height=140, key=f"notes_{stage.split('.', 1)[0]}")
     with col_b:
         st.write("")
         st.write("")
-        if st.button("Mark complete", key=f"complete_{stage[:2]}"):
-            progress["training"].add(stage[:2])
+        if st.button("Mark complete", key=f"complete_{stage.split('.', 1)[0]}"):
+            progress["training"].add(stage.split(".", 1)[0])
             save_progress(progress)
             st.success("Stage marked complete and saved!")
             st.rerun()
-        if stage[:2] in completed:
+        if stage.split(".", 1)[0] in completed:
             st.success("✓ Completed")
 
     # Simple interactive element depending on stage
