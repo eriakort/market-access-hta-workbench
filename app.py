@@ -744,7 +744,7 @@ elif module == "training":
             data=data,
             file_name=filename,
             mime=mime,
-            key=f"dl_{lang}"
+            key=f"dl_training_{lang}"
         )
         st.caption("Teaching template with comments. Replace the example numbers with your trial data.")
     except FileNotFoundError:
@@ -768,7 +768,7 @@ elif module == "training":
             data=data,
             file_name=filename,
             mime=mime,
-            key=f"dl_{lang}"
+            key=f"dl_entry_{lang}"
         )
         st.caption("Teaching template with comments. Replace the example numbers with your trial data.")
     except FileNotFoundError:
