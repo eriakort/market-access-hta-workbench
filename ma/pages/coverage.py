@@ -296,7 +296,8 @@ def render():
     try:
         portfolio = evaluate_payer_portfolio(
             int(lives),
-            [PayerSegment(**row) for row in strategy_edit.to_dict(orient="records")],
+            [PayerSegment(name=row["segment"], **{k: v for k, v in row.items() if k != "segment"})
+             for row in strategy_edit.to_dict(orient="records")],
         )
         totals = portfolio["totals"]
         m1, m2, m3, m4 = st.columns(4)
