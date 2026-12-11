@@ -2,11 +2,30 @@
 import sys
 from pathlib import Path
 
+import streamlit as st
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from helpers import app, navigate  # noqa: E402
+from ma.progress import empty_progress  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def authenticated_test_session(monkeypatch):
+    """Use a deterministic fake account; production auth remains enforced."""
+    def fake_authenticated_user():
+        progress = empty_progress()
+        progress["academy_completed"] = set()
+        st.session_state["ma_data_owner"] = "00000000-0000-0000-0000-000000000001"
+        st.session_state["persistent_progress"] = progress
+        st.session_state["academy_completed"] = set()
+        st.session_state["heor_project_workspaces"] = {}
+        st.session_state["heor_project_workspaces_saved"] = {}
+        return {"id": st.session_state["ma_data_owner"], "email": "smoke@example.test"}
+
+    monkeypatch.setattr("ma.auth.require_authenticated_user", fake_authenticated_user)
 
 APP = str(Path(__file__).resolve().parents[1] / "app.py")
 
