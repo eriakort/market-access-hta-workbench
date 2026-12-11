@@ -698,6 +698,7 @@ from ma.pages import launch_readiness as launch_readiness_page
 from ma.pages import portfolio_scenario as portfolio_scenario_page
 from ma.pages import objection_tracker as objection_tracker_page
 from ma.pages import academy as academy_page
+from ma.pages import projects as projects_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "academy", "training", "entrylevel", "bigprojects", "progress", "missions", "interview", "radar"]),
@@ -1534,62 +1535,7 @@ End Sub
 
 
 elif module == "bigprojects":
-    page_header("Learn · Big Projects", "Real-world HEOR scenarios",
-                "Multi-week projects grounded in public HTA practice. Focus is on understanding decisions, not just building models.")
-    if "bigproject_completed" not in st.session_state:
-        st.session_state["bigproject_completed"] = set()
-    completed = st.session_state["bigproject_completed"]
-    st.progress(len(completed) / len(BIG_PROJECTS))
-    st.caption(f"Progress: {len(completed)} / {len(BIG_PROJECTS)} projects marked complete")
-
-    project_name = st.selectbox("Select a project", list(BIG_PROJECTS.keys()))
-    p = BIG_PROJECTS[project_name]
-
-    col1, col2 = st.columns([2, 1])
-    with col1:
-        st.subheader(project_name)
-        st.write(f"**Category:** {p['category']}  ·  **Suggested duration:** {p['duration']}")
-        st.write(f"**Real-world grounding:** {p['real_world']}")
-        st.write(f"**Goal:** {p['goal']}")
-    with col2:
-        if project_name in completed:
-            st.success("✓ Marked complete")
-        if st.button("Mark project complete", key="bp_complete"):
-            st.session_state["bigproject_completed"].add(project_name)
-            st.rerun()
-
-    st.markdown("### Understanding focus")
-    for q in p["understanding_focus"]:
-        st.write(f"- {q}")
-
-    st.markdown("### Steps")
-    for i, step in enumerate(p["steps"], 1):
-        st.write(f"{i}. {step}")
-
-    st.markdown("---")
-    # Downloads
-    col_a, col_b = st.columns(2)
-    with col_a:
-        brief_path = p.get("brief", f"templates/projects/0{list(BIG_PROJECTS.keys()).index(project_name)+1}_brief.md")
-        try:
-            with open(brief_path, "rb") as f:
-                st.download_button("Download project brief", f.read(), file_name=brief_path.split("/")[-1], key=f"brief_{project_name}")
-        except Exception:
-            st.caption("Brief file not found locally.")
-    with col_b:
-        lang = st.session_state.get("model_language", "R")
-        ext = {"R": ".R", "Python": ".py", "Excel / VBA": ".xlsx"}.get(lang, ".R")
-        tmpl = f"templates/markov_skeleton{ext}"
-        try:
-            with open(tmpl, "rb") as f:
-                st.download_button(f"Download {lang} skeleton", f.read(), file_name=tmpl.split("/")[-1], key=f"tmpl_{project_name}")
-        except Exception:
-            st.caption("Template not found.")
-
-    st.markdown("---")
-    st.subheader("Your project notes")
-    notes = st.text_area("Capture key insights, assumptions, and open questions", height=160, key=f"bp_notes_{project_name}")
-    st.caption("These notes stay in the session. Copy them into a document for your portfolio.")
+    projects_page.render(BIG_PROJECTS)
 
 elif module == "progress":
     page_header("Learn · My Progress & Catalog", "HEOR vs Market Access skills",
