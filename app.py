@@ -838,8 +838,8 @@ Deliverables: working Excel model, technical report (ISPOR style), 20-min presen
         else:
             st.info("Utility often Beta; relative risks often log-normal.")
         st.caption("Always justify the distribution choice in writing for the reviewer.")
-    # ----- Advanced interactive widgets -----
-    if stage.startswith("3") or topic.startswith("2"):
+    # ----- Advanced interactive widgets (training path) -----
+    if stage.startswith("3"):
         st.subheader("Full Matrix Markov (3-state)")
         st.write("Transition matrix (rows sum to 1)")
         c1, c2, c3 = st.columns(3)
@@ -872,7 +872,7 @@ Deliverables: working Excel model, technical report (ISPOR style), 20-min presen
         st.metric("Total QALYs (undiscounted)", f"{total_q:.2f}")
         st.caption("Full matrix version. Compare to your Excel implementation.")
 
-    if stage.startswith("4") or topic.startswith("3"):
+    if stage.startswith("4"):
         st.subheader("Simple CEAC Sketch")
         st.write("Illustrative cost-effectiveness acceptability curve")
         threshold = st.slider("Willingness-to-pay threshold", 10000, 100000, 30000, 5000, key="ceac_thr")
@@ -894,17 +894,7 @@ Deliverables: working Excel model, technical report (ISPOR style), 20-min presen
         st.plotly_chart(fig, use_container_width=True)
         st.caption("Teaching sketch only — replace with your real PSA output.")
 
-    if topic.startswith("2"):
-        st.subheader("Simple DES Sketch")
-        st.write("Individual-level simulation vs cohort average")
-        n_patients = st.slider("Number of patients", 100, 2000, 500, 100, key="des_n")
-        mean_time = st.slider("Mean time to event (cycles)", 2.0, 15.0, 6.0, 0.5, key="des_mean")
-        # Exponential times
-        times = np.random.exponential(mean_time, n_patients)
-        avg_time = np.mean(times)
-        st.metric("Average time to event (DES)", f"{avg_time:.2f}")
-        st.metric("Cohort Markov equivalent (approx)", f"{mean_time:.2f}")
-        st.caption("DES captures individual variation; cohort Markov uses the mean. Results diverge when variance is high or when events interact.")
+
 
 
 
@@ -1167,6 +1157,69 @@ Document where the AI succeeded, failed, and what validation caught the failures
         st.metric("Year-1 budget impact", f"{impact:,.0f}")
         st.metric("PMPM", f"{pmpm:.4f}")
         st.caption("Use this to sense-check your full BIM before writing the memo.")
+    # ----- Advanced interactive widgets (entry-level) -----
+    if topic.startswith("2"):
+        st.subheader("Full Matrix Markov (3-state)")
+        st.write("Transition matrix (rows sum to 1)")
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            h_h = st.slider("Healthy→Healthy", 0.0, 1.0, 0.85, 0.01, key="emh_h")
+            h_s = st.slider("Healthy→Sick", 0.0, 1.0, 0.10, 0.01, key="emh_s")
+            h_d = max(0.0, 1.0 - h_h - h_s)
+            st.caption(f"Healthy→Dead: {h_d:.2f}")
+        with c2:
+            s_h = st.slider("Sick→Healthy", 0.0, 1.0, 0.05, 0.01, key="ems_h")
+            s_s = st.slider("Sick→Sick", 0.0, 1.0, 0.70, 0.01, key="ems_s")
+            s_d = max(0.0, 1.0 - s_h - s_s)
+            st.caption(f"Sick→Dead: {s_d:.2f}")
+        with c3:
+            st.write("Dead is absorbing")
+            st.caption("Dead→Dead: 1.00")
+        cycles = st.slider("Cycles", 5, 40, 15, key="em_cycles")
+        state = np.array([1.0, 0.0, 0.0])
+        trans = np.array([
+            [h_h, h_s, h_d],
+            [s_h, s_s, s_d],
+            [0.0, 0.0, 1.0]
+        ])
+        util = np.array([0.9, 0.6, 0.0])
+        total_q = 0.0
+        for _ in range(cycles):
+            total_q += state @ util
+            state = state @ trans
+        st.metric("Total QALYs (undiscounted)", f"{total_q:.2f}")
+        st.caption("Full matrix version. Compare to your Excel implementation.")
+
+        st.subheader("Simple DES Sketch")
+        st.write("Individual-level simulation vs cohort average")
+        n_patients = st.slider("Number of patients", 100, 2000, 500, 100, key="edes_n")
+        mean_time = st.slider("Mean time to event (cycles)", 2.0, 15.0, 6.0, 0.5, key="edes_mean")
+        times = np.random.exponential(mean_time, n_patients)
+        avg_time = np.mean(times)
+        st.metric("Average time to event (DES)", f"{avg_time:.2f}")
+        st.metric("Cohort Markov equivalent (approx)", f"{mean_time:.2f}")
+        st.caption("DES captures individual variation; cohort Markov uses the mean. Results diverge when variance is high or when events interact.")
+
+    if topic.startswith("3"):
+        st.subheader("Simple CEAC Sketch")
+        st.write("Illustrative cost-effectiveness acceptability curve")
+        threshold = st.slider("Willingness-to-pay threshold", 10000, 100000, 30000, 5000, key="eceac_thr")
+        np.random.seed(42)
+        n = 500
+        incr_cost = np.random.normal(15000, 4000, n)
+        incr_qaly = np.random.normal(0.6, 0.15, n)
+        incr_qaly = np.clip(incr_qaly, 0.05, None)
+        icers = incr_cost / incr_qaly
+        prob = np.mean(icers <= threshold)
+        st.metric(f"Probability cost-effective at {threshold:,}", f"{prob:.1%}")
+        thresholds = np.linspace(10000, 80000, 20)
+        probs = [np.mean(icers <= t) for t in thresholds]
+        fig = px.line(x=thresholds, y=probs, labels={"x": "Threshold", "y": "Probability CE"},
+                      title="Illustrative CEAC")
+        fig.update_layout(height=300)
+        st.plotly_chart(fig, use_container_width=True)
+        st.caption("Teaching sketch only — replace with your real PSA output.")
+
 
 
     elif topic.startswith("2"):
