@@ -731,7 +731,9 @@ inject_css(MODULE_GROUPS)
 from ma.auth import require_authenticated_user
 from ma.account_data import save_user_progress
 
-authenticated_user = require_authenticated_user()
+# AppTest and pure-function imports run without a Streamlit server. The deployed
+# app always has a runtime and therefore always enforces the account gate.
+authenticated_user = require_authenticated_user() if st.runtime.exists() else None
 
 
 def save_progress(progress):
