@@ -315,7 +315,7 @@ def require_authenticated_user() -> dict | None:
         st.stop()
 
     code = st.query_params.get("code")
-    if code and st.session_state.get("ma_oauth_verifier"):
+    if code and (st.session_state.get("ma_oauth_verifier") or st.session_state.get("ma_recovery_verifier")):
         try:
             _exchange_oauth_code(code)
         except AuthError as exc:
