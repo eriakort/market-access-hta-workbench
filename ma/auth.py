@@ -138,7 +138,9 @@ def _refresh_session() -> bool:
 
 
 def _exchange_oauth_code(code: str) -> None:
-    verifier = st.session_state.pop("ma_oauth_verifier", None)
+    recovery_verifier = st.session_state.pop("ma_recovery_verifier", None)
+    oauth_verifier = st.session_state.pop("ma_oauth_verifier", None)
+    verifier = recovery_verifier or oauth_verifier
     if not verifier:
         raise AuthError("The sign-in session expired. Please start sign-in again.")
     data = _request(
@@ -147,6 +149,8 @@ def _exchange_oauth_code(code: str) -> None:
         payload={"auth_code": code, "code_verifier": verifier},
     )
     _store_session(data)
+    if recovery_verifier:
+        st.session_state["ma_password_recovery"] = True
     try:
         st.query_params.clear()
     except Exception:
@@ -156,6 +160,7 @@ def _exchange_oauth_code(code: str) -> None:
 def _oauth_url(provider: str, scopes: str) -> str:
     verifier = secrets.token_urlsafe(48)
     challenge = pkce_challenge(verifier)
+    st.session_state.pop("ma_recovery_verifier", None)
     st.session_state["ma_oauth_verifier"] = verifier
     cfg = settings()
     query = urlencode({
@@ -230,10 +235,18 @@ def _render_login() -> None:
                 reset = st.form_submit_button("Send password reset email")
             if reset:
                 try:
+                    verifier = secrets.token_urlsafe(48)
+                    challenge = pkce_challenge(verifier)
+                    st.session_state.pop("ma_oauth_verifier", None)
+                    st.session_state["ma_recovery_verifier"] = verifier
                     from urllib.parse import quote
                     redirect = quote(settings()["app_url"], safe="")
-                    _request("POST", f"/auth/v1/recover?redirect_to={redirect}",
-                             payload={"email": reset_email.strip()})
+                    _request(
+                        "POST", f"/auth/v1/recover?redirect_to={redirect}",
+                        payload={"email": reset_email.strip(),
+                                 "code_challenge": challenge,
+                                 "code_challenge_method": "s256"},
+                    )
                     st.success("If the account exists, a password-reset email has been sent.")
                 except AuthError as exc:
                     st.error(str(exc))
@@ -272,6 +285,27 @@ def _render_login() -> None:
                     st.error(str(exc))
     st.caption("Password authentication uses your email address. Your username is your Workbench profile handle.")
 
+
+def _render_password_update(session: dict) -> None:
+    st.title("Set a new password")
+    with st.form("ma_set_new_password"):
+        password = st.text_input("New password (at least 10 characters)", type="password")
+        confirm = st.text_input("Confirm new password", type="password")
+        submitted = st.form_submit_button("Update password")
+    if submitted:
+        if not valid_password(password):
+            st.error("Use a password with at least 10 characters.")
+        elif password != confirm:
+            st.error("The passwords do not match.")
+        else:
+            try:
+                _request("PUT", "/auth/v1/user", payload={"password": password},
+                         token=session.get("access_token"))
+                st.session_state.pop("ma_password_recovery", None)
+                st.success("Password updated. You can continue using the Workbench.")
+                st.rerun()
+            except AuthError as exc:
+                st.error(str(exc))
 
 def require_authenticated_user() -> dict | None:
     """Render the account gate and return the verified Supabase user."""
@@ -312,6 +346,9 @@ def require_authenticated_user() -> dict | None:
         st.stop()
 
     user_id = user["id"]
+    if st.session_state.get("ma_password_recovery"):
+        _render_password_update(session)
+        st.stop()
     previous_owner = st.session_state.get("ma_data_owner")
     if previous_owner != user_id:
         # A Streamlit session must never carry another account's unsaved data.
