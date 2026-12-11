@@ -523,6 +523,7 @@ from ma.pages import country_access as country_access_page
 from ma.pages import psa as psa_page
 from ma.pages import jca_planner as jca_planner_page
 from ma.pages import evidence_synthesis as evidence_synthesis_page
+from ma.pages import launch_readiness as launch_readiness_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "missions", "interview", "radar"]),
@@ -556,7 +557,7 @@ MODULE_LABELS = {
     "payergame": "Payer negotiation game",
     "critique": "Critique the submission",
     "erp": "Price referencing (ERP)",
-    "launch": "Launch sequencing",
+    "launch": "Launch readiness & sequencing",
     "coverage": "US coverage & UTM",
     "gtn": "Gross-to-net",
     "negotiation": "Negotiation simulator",
@@ -1081,25 +1082,7 @@ elif module == "erp":
                    "Exchange-rate moves alone can change reference prices — try editing them.")
 
 elif module == "launch":
-    page_header("Analyse · Launch sequencing", "Launch sequencing sketch",
-                "Heuristic ranking by willingness-to-pay proxy (upper threshold, converted to EUR).")
-    st.caption("To test how launch order changes prices under ERP, use the ERP Cascade Simulator's sequence comparison.")
-    order = st.multiselect("Proposed launch order", COUNTRIES,
-                           default=["US", "England (NICE)", "Canada (CDA)", "France (HAS/CEPS)", "Germany (G-BA)"])
-    if order:
-        rows = []
-        for c in order:
-            t = THRESHOLDS[c]
-            high_eur = convert(t["high"], t["currency"], "EUR") if t["high"] else None
-            rows.append({
-                "Country": c,
-                "Upper threshold (local)": fmt_money(t["high"], t["currency"]),
-                "WTP proxy (k EUR/QALY)": round(high_eur / 1000, 1) if high_eur else None,
-            })
-        ranked = pd.DataFrame(rows).sort_values("WTP proxy (k EUR/QALY)", ascending=False, na_position="last")
-        st.dataframe(ranked, hide_index=True, use_container_width=True)
-        st.caption("Markets with no explicit threshold are listed last, not ranked — their willingness to pay is set by negotiation.")
-        st.info("In real work also weigh reference-basket exposure, volume, competitive timing, and confidential net-price corridors.")
+    launch_readiness_page.render()
 
 elif module == "jca":
     page_header("Europe · EU Joint Clinical Assessment", "Anticipate the PICOs before they find you",
