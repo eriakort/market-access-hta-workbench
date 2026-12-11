@@ -37,6 +37,40 @@ def save_progress(progress):
 if "persistent_progress" not in st.session_state:
     st.session_state["persistent_progress"] = load_progress()
 
+# ---------- Training catalog (HEOR vs Market Access) ----------
+TRAINING_CATALOG = {
+    "training": {
+        "title": "Training Path: Modeling Foundations",
+        "category": "HEOR",
+        "description": "Core health economic modeling skills",
+        "stages": [
+            ("1", "Foundations — ICER & thresholds", "HEOR"),
+            ("2", "Budget impact basics", "HEOR"),
+            ("3", "Linking CEA and affordability", "HEOR"),
+            ("4", "Multi-market mapping", "Market Access"),
+            ("5", "Assumptions transparency", "HEOR"),
+            ("6", "Core modeling — structure & drivers", "HEOR"),
+            ("7", "Uncertainty & sensitivity practice", "HEOR"),
+            ("8", "Critique a simple model", "HEOR"),
+            ("9", "Communication — 3-minute value story", "Market Access"),
+            ("10", "Capstone sketch", "Market Access"),
+        ]
+    },
+    "entrylevel": {
+        "title": "Entry-Level Track",
+        "category": "Mixed",
+        "description": "Day-to-day skills for early-career HEOR / Market Access roles",
+        "stages": [
+            ("1", "Adapt an existing model", "HEOR"),
+            ("2", "Defend key assumptions", "HEOR"),
+            ("3", "Multi-market price corridor", "Market Access"),
+            ("4", "Quick MEA sketch", "Market Access"),
+            ("5", "Stakeholder communication", "Market Access"),
+            ("6", "Real-case mini review", "HEOR"),
+        ]
+    }
+}
+
 # ---------- Page Config & Custom CSS ----------
 st.set_page_config(
     page_title="Market Access HTA Workbench",
@@ -682,7 +716,8 @@ if module == "home":
 
 elif module == "training":
     page_header("Learn · Training Path", "Modeling foundations",
-                "Progressive practical training for new graduates and early-career HEOR. Work through stages using the other modules.")
+                "Progressive practical training. Most stages build HEOR modeling skills; later stages add Market Access application.")
+    st.info("🔵 Primarily **HEOR** modeling skills. Stages 4, 9 and 10 also cover **Market Access** application.")
 
     # Progress tracking (persistent)
     progress = st.session_state["persistent_progress"]
@@ -870,8 +905,9 @@ Save your notes — this becomes a portfolio piece.""")
 
 
 elif module == "entrylevel":
-    page_header("Learn · Entry-Level Track", "Sharpen day-to-day HEOR skills",
-                "Focused practice for people already in an entry-level HEOR or market access role.")
+    page_header("Learn · Entry-Level Track", "Sharpen day-to-day skills",
+                "Mix of HEOR modeling practice and Market Access application skills.")
+    st.info("🔵 HEOR stages: 1, 2, 6   ·   🟠 Market Access stages: 3, 4, 5")
 
     progress = st.session_state["persistent_progress"]
     completed = progress["entry"]
@@ -925,20 +961,33 @@ elif module == "entrylevel":
 
 
 elif module == "progress":
-    page_header("Learn · My Progress", "Track your training",
-                "Persistent progress across sessions (saved locally in data/user_progress.json).")
+    page_header("Learn · My Progress & Catalog", "HEOR vs Market Access skills",
+                "Filter by skill area. Progress is saved locally.")
     progress = st.session_state["persistent_progress"]
-    t_done = len(progress["training"])
-    e_done = len(progress["entry"])
-    c1, c2 = st.columns(2)
-    with c1:
-        st.metric("Training Path", f"{t_done}/10")
-        st.progress(t_done / 10)
-    with c2:
-        st.metric("Entry-Level Track", f"{e_done}/6")
-        st.progress(e_done / 6)
-    st.write("**Completed training stages:**", ", ".join(sorted(progress["training"])) or "None yet")
-    st.write("**Completed entry-level modules:**", ", ".join(sorted(progress["entry"])) or "None yet")
+
+    # Filter
+    skill_filter = st.radio("Show", ["All", "HEOR only", "Market Access only"], horizontal=True)
+
+    def show_track(track_key, progress_key):
+        track = TRAINING_CATALOG[track_key]
+        stages = track["stages"]
+        if skill_filter == "HEOR only":
+            stages = [s for s in stages if s[2] == "HEOR"]
+        elif skill_filter == "Market Access only":
+            stages = [s for s in stages if s[2] == "Market Access"]
+        done = progress.get(progress_key, set())
+        st.subheader(track["title"])
+        st.caption(track["description"])
+        for sid, name, cat in stages:
+            status = "✓" if sid in done else "○"
+            badge = "🔵 HEOR" if cat == "HEOR" else "🟠 Market Access"
+            st.write(f"{status} **{sid}.** {name}  ·  {badge}")
+
+    show_track("training", "training")
+    st.markdown("---")
+    show_track("entrylevel", "entry")
+
+    st.markdown("---")
     if st.button("Reset all progress"):
         st.session_state["persistent_progress"] = {"training": set(), "entry": set()}
         save_progress(st.session_state["persistent_progress"])
