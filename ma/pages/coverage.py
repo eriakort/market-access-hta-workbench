@@ -254,3 +254,70 @@ def render():
         st.caption(result["interpretation"])
     except ValueError as exc:
         st.error(f"Resolve the input issue before interpreting the model: {exc}")
+
+
+    section_title(6, "Translate access into segment-level payer economics",
+                  "Connect the coverage assumptions above to eligible lives, net price, payer budget and PMPM.")
+    from ma.payer_strategy import PayerSegment, evaluate_payer_portfolio
+
+    lives = st.number_input("Covered lives in the portfolio", min_value=0, value=1_000_000,
+                            step=50_000, key="portfolio_covered_lives")
+    strategy_rows = []
+    for payer_segment in segments:
+        access = payer_segment.access if payer_segment.covered else 0.0
+        strategy_rows.append({
+            "segment": payer_segment.name,
+            "lives_share": payer_segment.share,
+            "eligible_rate": 0.05,
+            "access_rate": access,
+            "gross_annual_price": 12000.0,
+            "rebate_rate": 0.20,
+            "admin_cost_per_eligible": 100.0,
+        })
+    strategy_df = pd.DataFrame(strategy_rows)
+    strategy_edit = st.data_editor(
+        strategy_df, hide_index=True, use_container_width=True, key="payer_economics_editor",
+        disabled=["segment"],
+        column_config={
+            "lives_share": st.column_config.NumberColumn("Lives share", min_value=0.0, max_value=1.0,
+                                                          step=0.01, format="%.2f"),
+            "eligible_rate": st.column_config.NumberColumn("Eligible share", min_value=0.0, max_value=1.0,
+                                                            step=0.01, format="%.2f"),
+            "access_rate": st.column_config.NumberColumn("Eligible-to-treated", min_value=0.0, max_value=1.0,
+                                                          step=0.01, format="%.2f"),
+            "gross_annual_price": st.column_config.NumberColumn("Gross annual price ($)", min_value=0.0,
+                                                                 step=100.0),
+            "rebate_rate": st.column_config.NumberColumn("Rebate", min_value=0.0, max_value=1.0,
+                                                          step=0.01, format="%.2f"),
+            "admin_cost_per_eligible": st.column_config.NumberColumn("Admin cost / eligible ($)",
+                                                                      min_value=0.0, step=10.0),
+        },
+    )
+    try:
+        portfolio = evaluate_payer_portfolio(
+            int(lives),
+            [PayerSegment(name=row["segment"], **{k: v for k, v in row.items() if k != "segment"})
+             for row in strategy_edit.to_dict(orient="records")],
+        )
+        totals = portfolio["totals"]
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Treated patients", f"{totals['treated_patients']:,.0f}")
+        m2.metric("Weighted access", f"{totals['weighted_access_rate']:.1%}")
+        m3.metric("Annual payer cost", f"$ {totals['payer_cost']:,.0f}")
+        m4.metric("PMPM", f"$ {totals['pmpm']:,.2f}")
+        economics_df = pd.DataFrame(portfolio["segments"])
+        st.dataframe(economics_df[[
+            "segment", "covered_lives", "eligible_patients", "treated_patients", "net_price",
+            "drug_spend", "administrative_cost", "payer_cost",
+        ]].rename(columns={
+            "segment": "Payer segment", "covered_lives": "Covered lives",
+            "eligible_patients": "Eligible patients", "treated_patients": "Treated patients",
+            "net_price": "Net price ($)", "drug_spend": "Drug spend ($)",
+            "administrative_cost": "Administration ($)", "payer_cost": "Total payer cost ($)",
+        }), hide_index=True, use_container_width=True)
+        st.download_button("Download payer economics (.csv)", economics_df.to_csv(index=False),
+                           file_name="payer_segment_economics.csv", mime="text/csv",
+                           key="payer_economics_csv")
+        st.caption(portfolio["interpretation"])
+    except ValueError as exc:
+        st.error(f"Resolve the payer portfolio inputs before interpreting results: {exc}")
