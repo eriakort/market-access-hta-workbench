@@ -11,6 +11,7 @@ import html
 import json
 import os
 import secrets
+import threading
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -137,25 +138,48 @@ def _refresh_session() -> bool:
         return False
 
 
-def _exchange_oauth_code(code: str) -> None:
-    recovery_verifier = st.session_state.pop("ma_recovery_verifier", None)
-    oauth_verifier = st.session_state.pop("ma_oauth_verifier", None)
-    verifier = recovery_verifier or oauth_verifier
-    if not verifier:
-        raise AuthError("The sign-in session expired. Please start sign-in again.")
+@st.cache_resource
+def _oauth_transaction_store():
+    """Short-lived PKCE transactions shared across Streamlit sessions."""
+    return {"items": {}, "lock": threading.Lock()}
+
+
+def _new_pkce_transaction(flow: str) -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(48)
+    state_id = secrets.token_urlsafe(32)
+    store = _oauth_transaction_store()
+    now = time.time()
+    with store["lock"]:
+        expired = [key for key, value in store["items"].items() if value["expires_at"] <= now]
+        for key in expired:
+            store["items"].pop(key, None)
+        store["items"][state_id] = {"verifier": verifier, "flow": flow, "expires_at": now + 900}
+    return state_id, verifier
+
+
+def _consume_pkce_transaction(state_id: str) -> dict:
+    store = _oauth_transaction_store()
+    with store["lock"]:
+        transaction = store["items"].pop(state_id, None)
+    if not transaction or transaction["expires_at"] <= time.time():
+        raise AuthError("The sign-in link expired or was already used. Please try again.")
+    return transaction
+
+
+def _exchange_oauth_code(code: str, state_id: str) -> None:
+    transaction = _consume_pkce_transaction(state_id)
     data = _request(
         "POST",
         "/auth/v1/token?grant_type=pkce",
-        payload={"auth_code": code, "code_verifier": verifier},
+        payload={"auth_code": code, "code_verifier": transaction["verifier"]},
     )
     _store_session(data)
-    if recovery_verifier:
+    if transaction["flow"] == "recovery":
         st.session_state["ma_password_recovery"] = True
     try:
         st.query_params.clear()
     except Exception:
         pass
-
 
 def _oauth_url(provider: str, scopes: str, verifier: str) -> str:
     challenge = pkce_challenge(verifier)
