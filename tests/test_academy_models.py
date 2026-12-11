@@ -20,6 +20,13 @@ def test_diagnostic_rejects_invalid_probabilities(kwargs):
         diagnostic_strategy(**p)
 
 
+def test_diagnostic_rejects_non_finite_cost_and_qaly_inputs():
+    with pytest.raises(ModelInputError, match="finite and non-negative"):
+        diagnostic_strategy(.2, .9, .9, float("nan"), 1000, .2)
+    with pytest.raises(ModelInputError, match="finite and non-negative"):
+        diagnostic_strategy(.2, .9, .9, 50, 1000, float("inf"))
+
+
 def test_diagnostic_comparison_uses_incremental_outcomes():
     a = diagnostic_strategy(.2, .9, .9, 50, 1000, .2)
     b = diagnostic_strategy(.2, .6, .7, 0, 1000, .2)
