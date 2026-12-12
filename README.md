@@ -128,3 +128,8 @@ The PSA engine validates parameter distributions and simulated outputs, uses exp
 ## Oncology partitioned survival model
 
 The Analyse navigation now includes an interactive oncology partitioned-survival cost-effectiveness model. It derives progression-free, progressed-disease and dead occupancy from PFS and OS curves, models time on treatment separately, supports exponential/Weibull/Gompertz/lognormal curves, and calculates discounted costs, QALYs, ICER and incremental NMB. A digitised-KM coordinate calibration utility is included with explicit methodological caveats. This is a deterministic teaching model; it does not yet propagate parameter or model-selection uncertainty. See [partitioned-survival model documentation](docs/partitioned-survival-model.md).
+
+
+## Oncology partitioned-survival modelling
+
+The Analyse navigation includes a partitioned-survival cost-effectiveness model with exponential, Weibull, Gompertz and lognormal OS/PFS/ToT curves, digitised KM coordinate calibration, state-based costs and utilities, and discounted life-year/QALY/ICER/NMB outputs. It supports account-owned saved scenarios and an optional parameter-only survival PSA with reproducible draws and explicit invalid-draw reporting. The PSA is exploratory: it does not estimate joint covariance, model-family uncertainty or structural uncertainty. See [docs/partitioned-survival-model.md](docs/partitioned-survival-model.md).
