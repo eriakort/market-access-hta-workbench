@@ -11,7 +11,7 @@ import streamlit as st
 
 from ma import markov
 from ma.pages.model_workspace_ui import (
-    apply_pending_workspace, collect_workspace_inputs, render_workspace_manager,
+    collect_workspace_inputs, render_workspace_manager,
 )
 from ma.ui import BORDER, INK, MUTED, TEAL, page_header, pill_html, section_title, tile_html
 
