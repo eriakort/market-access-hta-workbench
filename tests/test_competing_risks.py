@@ -54,3 +54,46 @@ def test_bootstrap_validates_grid_and_draw_count():
         bootstrap_cumulative_incidence([1,2,3],[1,2,0],[2,1],draws=100)
     with pytest.raises(ValueError):
         bootstrap_cumulative_incidence([1,2,3],[1,2,0],[1,2],draws=10)
+
+
+from ma.competing_risks import compare_competing_risks, bootstrap_competing_risks_comparison
+
+
+def test_two_arm_comparison_reports_cif_difference_and_ratio():
+    result = compare_competing_risks(
+        [1, 2, 3, 4], [1, 1, 0, 0],
+        [1, 2, 3, 4], [1, 2, 0, 0],
+        [1, 2, 3, 4],
+    )
+    assert result["risk_difference"][1][1] == pytest.approx(.25)
+    assert result["risk_difference"][2][1] == pytest.approx(-.25)
+    assert result["risk_ratio"][1][1] == pytest.approx(2.0)
+    assert result["risk_ratio"][2][1] == pytest.approx(0.0)
+
+
+def test_comparison_supports_cause_absent_from_one_arm():
+    result = compare_competing_risks(
+        [1, 2, 3, 4], [1, 1, 0, 0],
+        [1, 2, 3, 4], [2, 2, 0, 0],
+        [2],
+    )
+    assert result["treatment_cif"][2][0] == pytest.approx(0.0)
+    assert result["comparator_cif"][1][0] == pytest.approx(0.0)
+
+
+def test_comparison_rejects_horizon_beyond_shorter_arm_followup():
+    with pytest.raises(ValueError):
+        compare_competing_risks([1, 2, 3], [1, 2, 0],
+                                [1, 2, 4], [1, 2, 0], [3.5])
+
+
+def test_stratified_comparison_bootstrap_is_reproducible():
+    tt, te = [1,2,3,4,5,6,7,8], [1,2,1,0,2,1,0,2]
+    ct, ce = [1,2,3,4,5,6,7,8], [2,2,1,0,1,2,0,1]
+    a = bootstrap_competing_risks_comparison(tt, te, ct, ce, [2,4,6], draws=100, seed=42)
+    b = bootstrap_competing_risks_comparison(tt, te, ct, ce, [2,4,6], draws=100, seed=42)
+    assert a.accepted_draws == b.accepted_draws
+    for cause in a.difference_lower:
+        assert np.allclose(a.difference_lower[cause], b.difference_lower[cause])
+        assert np.allclose(a.difference_upper[cause], b.difference_upper[cause])
+        assert np.all(a.difference_lower[cause] <= a.difference_upper[cause])

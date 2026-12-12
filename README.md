@@ -184,3 +184,8 @@ A reusable Aalen-Johansen engine estimates cause-specific cumulative-incidence f
 ### Interactive competing-risks workbench
 
 The Analyse navigation includes an Aalen–Johansen competing-risks page for de-identified right-censored IPD. Upload `follow_up_years` and `event_type` (0 = censoring; positive integer codes = mutually exclusive causes), label causes, select evaluation times and optionally calculate reproducible patient-level bootstrap percentile intervals. The page reports event-free survival, cause-specific cumulative incidence and event counts. It assumes independent right-censoring and does not provide regression, causal inference or extrapolation; uploaded patient data are not persisted. See [competing-risks workbench documentation](docs/competing-risks-workbench.md).
+
+
+### Comparative competing-risks analysis
+
+A two-cohort Aalen–Johansen comparison reports cause-specific cumulative incidence by arm, absolute risk differences, risk ratios and optional stratified patient-bootstrap intervals. This is an unadjusted descriptive comparison, not a causal treatment-effect estimator. See [comparative competing-risks documentation](docs/comparative-competing-risks.md).
