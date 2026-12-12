@@ -267,3 +267,58 @@ def render():
             st.json({"family": fitted["curve"].family, "parameters": fitted["curve"].parameters})
             st.caption(fitted["warning"])
             st.info("Copy the fitted family and parameters into the corresponding curve editor to use them in the current model.")
+
+
+    st.markdown("---")
+    section_title(3, "Censored-IPD survival fitting and validation",
+                  "Fit exponential and Weibull likelihoods using event and censoring indicators.")
+    st.caption(
+        "Upload a de-identified CSV with follow_up_years and event (1=event, 0=censored). "
+        "Optional entry_years supports delayed entry. Do not upload identifiable patient data."
+    )
+    from ma.survival_validation import compare_ipd_survival_models, sample_fitted_parameters
+    uploaded = st.file_uploader("De-identified individual patient survival data (CSV)",
+                                type=["csv"], key="psm_ipd_upload")
+    if uploaded is not None:
+        try:
+            if uploaded.size > 2_000_000:
+                raise ValueError("CSV must be no larger than 2 MB.")
+            ipd = pd.read_csv(uploaded)
+            required = {"follow_up_years", "event"}
+            if not required.issubset(ipd.columns):
+                raise ValueError("CSV must contain follow_up_years and event columns.")
+            if len(ipd) > 100_000:
+                raise ValueError("Limit this interactive fit to 100,000 rows.")
+            entry_values = ipd["entry_years"].to_numpy() if "entry_years" in ipd.columns else None
+            if st.button("Fit censored-IPD survival models", key="psm_fit_ipd"):
+                fits = compare_ipd_survival_models(
+                    ipd["follow_up_years"].to_numpy(), ipd["event"].to_numpy(),
+                    entry_times=entry_values,
+                )
+                st.session_state["psm_ipd_fits"] = fits
+        except (ValueError, KeyError, pd.errors.ParserError) as exc:
+            st.error(f"IPD validation failed: {exc}")
+    ipd_fits = st.session_state.get("psm_ipd_fits")
+    if ipd_fits:
+        fit_table = pd.DataFrame([{
+            "Family": fit.family, "Log likelihood": fit.log_likelihood,
+            "AIC": fit.aic, "BIC": fit.bic, "Patients": fit.n,
+            "Events": fit.events, "Parameters": str(fit.parameters),
+        } for fit in ipd_fits])
+        st.dataframe(fit_table, hide_index=True, use_container_width=True)
+        st.caption("AIC/BIC compare in-sample likelihood fit; they do not establish clinical plausibility or validate long-term extrapolation.")
+        selected = ipd_fits[0]
+        if selected.covariance_log_parameters is not None:
+            try:
+                draws = sample_fitted_parameters(selected, draws=1000, seed=2026)
+                st.write(f"Correlated log-parameter draws available for the lower-AIC {selected.family} model.")
+                st.dataframe(pd.DataFrame(draws, columns=selected.parameter_names).describe().T,
+                             use_container_width=True)
+            except ValueError as exc:
+                st.warning(str(exc))
+        if selected.convergence_warning:
+            st.warning(selected.convergence_warning)
+        st.warning(
+            "Observed-information intervals are asymptotic and conditional on the selected family. "
+            "No external validation, treatment-effect transportability, or model-family uncertainty is included."
+        )
