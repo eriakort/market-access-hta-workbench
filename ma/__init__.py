@@ -1,1 +1,1 @@
-"""Market Access Workbench: modules, content and shared UI."""
+"""HEMA Workbench: Health Economics, Market Access and HTA modules."""

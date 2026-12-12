@@ -1,8 +1,8 @@
-# Workbench accounts and Supabase setup
+# HEMA Workbench accounts and Supabase setup
 
 ## Current Supabase project
 
-The Workbench currently uses the existing Supabase project **eriakort's Project**
+HEMA Workbench currently uses the existing Supabase project **eriakort's Project**
 (ref: `yhzefqoplunmseuwcwku`, region: `eu-west-1`). A dedicated project could not
 be created under the organisation's current free-project limit.
 
@@ -177,7 +177,7 @@ OIDC providers on the Free plan (up to three custom providers).
    - Scopes: `openid profile email`
    - Client ID and client secret from Yahoo.
 
-5. Save and verify the provider is enabled. The Workbench's Yahoo button uses
+5. Save and verify the provider is enabled. HEMA Workbench's Yahoo button uses
    the identifier `custom:yahoo`.
 
 Yahoo's OIDC discovery document is:

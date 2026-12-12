@@ -1,6 +1,6 @@
-# Market Access & HTA Strategy Workbench
+# HEMA Workbench
 
-Enhanced personal learning prototype for experienced HEOR / Market Access professionals.
+A practical learning, modelling and decision-support platform for Health Economics, Market Access and HTA professionals.
 
 **Focus drug:** Tirzepatide (Mounjaro / Zepbound) for obesity.
 
