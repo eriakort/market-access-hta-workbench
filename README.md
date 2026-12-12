@@ -158,3 +158,8 @@ not posterior probabilities or fit-statistic-derived values; the weighted
 scenario range is not a confidence interval. Costs, utilities and other
 structural assumptions remain fixed. See
 [partitioned-survival model documentation](docs/partitioned-survival-model.md).
+
+
+### Joint oncology survival uncertainty
+
+The oncology PSM can combine explicit model-family scenario weights with within-scenario correlated log-parameter draws for exponential and Weibull OS/PFS curves. It reports weighted economic outcomes and NMB simulation percentiles while keeping non-survival assumptions fixed; see [joint survival uncertainty documentation](docs/joint-survival-uncertainty.md) for covariance requirements and limitations.
