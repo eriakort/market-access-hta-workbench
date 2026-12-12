@@ -194,3 +194,7 @@ A two-cohort Aalen–Johansen comparison reports cause-specific cumulative incid
 ### Covariate-adjusted competing-risks regression
 
 The Analyse navigation includes an upload-driven Fine–Gray regression workbench for de-identified right-censored IPD. It accepts a binary treatment, numeric baseline covariates and event codes (0=censoring, 1=event of interest, 2=competing event), and reports adjusted subdistribution hazard ratios alongside model-standardized absolute cumulative-incidence risks and risk differences. This is an educational weighted-Breslow implementation; it is not causal proof or a validated clinical analysis package. See [adjusted competing-risks documentation](docs/adjusted-competing-risks.md).
+
+## Multi-state economic modelling
+
+The Analyse navigation includes a continuous-time multi-state cohort model. It accepts a validated transition-intensity generator matrix, converts it to cycle transition probabilities using uniformization, and reports state occupancy, state-years, discounted costs/QALYs and one-off transition costs with explicit half-cycle and discounting conventions. It is a transparent cohort scenario engine; transition intensities are user-specified rather than fitted from IPD, and parameter uncertainty is not yet propagated. See [docs/multistate-model.md](docs/multistate-model.md).
