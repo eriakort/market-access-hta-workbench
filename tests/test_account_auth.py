@@ -40,3 +40,30 @@ def test_progress_serialization_converts_sets_and_preserves_json_sections():
     assert payload["academy_completed"] == ["graduate:1"]
     assert payload["cases"]["case-a"][0]["scores"]["quality"] == 4
     assert payload["tests"] == [{"score": 8}]
+
+
+def test_pkce_transaction_is_one_time_and_has_session_fallback(monkeypatch):
+    import threading
+    import ma.auth as auth
+    monkeypatch.setattr(auth, "_oauth_transaction_store", lambda: {
+        "items": {}, "lock": threading.Lock()
+    })
+    state_id, verifier = auth._new_pkce_transaction("oauth")
+    assert state_id
+    assert auth._consume_pkce_transaction(state_id)["verifier"] == verifier
+    try:
+        auth._consume_pkce_transaction(state_id)
+        assert False, "transaction should only be consumable once"
+    except auth.AuthError as exc:
+        assert "unavailable or expired" in str(exc)
+
+
+def test_pkce_transaction_falls_back_to_same_session_copy(monkeypatch):
+    import threading
+    import ma.auth as auth
+    store = {"items": {}, "lock": threading.Lock()}
+    monkeypatch.setattr(auth, "_oauth_transaction_store", lambda: store)
+    state_id, verifier = auth._new_pkce_transaction("oauth")
+    # Simulate a resource-cache miss while the Streamlit session remains alive.
+    store["items"].clear()
+    assert auth._consume_pkce_transaction(state_id)["verifier"] == verifier
