@@ -4,7 +4,7 @@ import json, re
 from datetime import datetime, timezone
 
 VERSION = 1
-MODEL_TYPES = {"cost_effectiveness", "markov", "psa", "budget_impact"}
+MODEL_TYPES = {"cost_effectiveness", "markov", "psa", "budget_impact", "partitioned_survival"}
 MAX_NAME = 100
 MAX_PAYLOAD_BYTES = 500_000
 
