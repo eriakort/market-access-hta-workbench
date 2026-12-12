@@ -72,8 +72,9 @@ def run_structural_uncertainty(
     weights: list[float] = []
     results: list[StructuralScenarioResult] = []
     for index, scenario in enumerate(scenarios):
-        if not isinstance(scenario, Mapping) or set(scenario) != required:
-            raise ValueError(f"scenario {index + 1} must contain exactly {sorted(required)}")
+        if (not isinstance(scenario, Mapping)
+                or set(scenario) not in (required, required | {"parameter_covariance"})):
+            raise ValueError(f"scenario {index + 1} must contain required curve fields and optional parameter_covariance")
         label = scenario["label"]
         weight = float(scenario["weight"])
         if not isinstance(label, str) or not label.strip() or len(label) > 100:
