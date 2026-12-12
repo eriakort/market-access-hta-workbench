@@ -35,3 +35,12 @@ def test_import_size_and_malformed_json():
         import_workspace("{")
     with pytest.raises(ValueError):
         import_workspace(b"x" * 600000)
+
+
+def test_partitioned_survival_workspace_type_is_supported():
+    item = new_workspace("partitioned_survival", "Oncology base case", {
+        "os_family": "weibull", "os_scale": 8.5, "psa_seed": 2026,
+    })
+    restored = import_workspace(export_workspace(item), "partitioned_survival")
+    assert restored["model_type"] == "partitioned_survival"
+    assert restored["inputs"]["os_family"] == "weibull"
