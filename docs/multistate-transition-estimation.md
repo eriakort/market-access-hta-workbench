@@ -28,14 +28,16 @@ The result includes transition counts, person-time, estimated intensities and tr
 
 ## Use in the economic model
 
-The estimated generator matrix can be reviewed and copied into the Multi-state economic model workbench. It is not automatically transferred, and the analyst must check state definitions, follow-up, competing events and source population alignment before use.
+The estimated generator matrix can be reviewed and copied into the Multi-state economic model workbench. The optional patient-level bootstrap exports the point generator, empirical generator draws and off-diagonal covariance for downstream analysis. The current economic PSA does not automatically consume these bootstrap draws; an analyst must explicitly review and apply the exported draws. Check state definitions, follow-up, competing events and source-population alignment before use.
 
 ## Limitations and safeguards
 
 - Assumes constant transition intensities within each origin state and over follow-up.
 - Assumes independent, non-informative censoring conditional on supplied risk spells.
 - Does not adjust for covariates, delayed entry, time-varying effects, within-patient recurrent-event dependence or state misclassification.
-- Confidence intervals are transition-specific and do not provide a joint covariance matrix for all intensities.
-- No automatic patient-level bootstrap is included.
+- The optional patient-level cluster bootstrap resamples each patient's complete spell history, preserving within-patient spell clusters.
+- Bootstrap percentile intervals and the covariance matrix describe sampling uncertainty under the observed patient sampling frame. The covariance is for flattened off-diagonal intensities in row-major state order; diagonal rates are reconstructed for every draw.
+- Sparse transitions can produce boundary-heavy bootstrap distributions and many zero estimates. Replicates that cannot estimate all required origin states are rejected; at least 80% of requested draws must be valid.
+- Bootstrap uncertainty does not address confounding, model misspecification, informative censoring, measurement error or transportability. It is not a Bayesian posterior.
 - A zero observed count is not evidence that the transition is impossible; its point estimate is zero but its upper interval remains positive.
 - This is a transparent teaching and exploratory estimation method, not a validated clinical evidence synthesis or regulatory submission estimator. Validate the data structure and model independently.
