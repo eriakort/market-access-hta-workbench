@@ -4,11 +4,11 @@ The modelling workspace layer provides versioned, account-owned scenario storage
 
 Signed-in workspaces are stored in `ma_model_workspaces`; row-level security restricts every operation to `auth.uid() = user_id`. Guests may work with temporary session-only scenarios and export/import JSON, but guest mode never calls Supabase. Workspace data is separate from the existing progress and HEOR project-studio tables.
 
-CEA, Markov cohort modelling, PSA and Budget Impact Modelling now expose save, reopen/recalculate, rename, duplicate, delete, and portable JSON import/export. Markov snapshots include editable state costs/utilities and both transition matrices; PSA snapshots include all deterministic inputs plus simulation count and random seed; BIM snapshots include market, population, uptake, pricing and cost-offset assumptions. Workspaces restore inputs before widgets render, then recalculate outputs.
+CEA, Markov cohort modelling, PSA and Budget Impact Modelling now expose save, reopen/recalculate, rename, duplicate, delete, and portable JSON import/export. Markov snapshots include editable state costs/utilities and both transition matrices; PSA snapshots include base-case inputs, parameter-uncertainty settings, simulation count and random seed; BIM snapshots include market, population, uptake, pricing and cost-offset assumptions. Workspaces restore inputs before widgets render, then recalculate outputs.
 
 A saved input snapshot is not a validated model, evidence register or reproducible submission by itself. Learners should document source provenance, structural assumptions, parameter distributions, perspective, currency, time horizon and model limitations. Outputs should be recalculated from inputs when reopened rather than trusted as stored results.
 
-Apply the SQL migration in this PR to the selected shared Supabase project before deploying the account persistence path. It creates only the Market Access table and does not change global Auth settings or unrelated tables.
+The `ma_model_workspaces` migration has been applied and verified in the selected shared Supabase project. It creates only the HEMA Workbench modelling-workspaces table and does not change global Auth settings or unrelated tables.
 
 
 ## Module-specific snapshot behaviour
@@ -17,3 +17,6 @@ Apply the SQL migration in this PR to the selected shared Supabase project befor
 - **PSA:** Saves all base-case parameters, willingness-to-pay threshold, simulation count and seed. Reopening reruns the probabilistic analysis using the saved seed for reproducibility.
 - **Budget Impact:** Saves the market/currency context, covered lives, epidemiology and eligibility assumptions, treated rate, market-specific list price, confidential discount, uptake path and cost-offset assumption. The displayed budget and PMPM results are recalculated.
 - **Guest mode:** Uses session-only storage and never writes to Supabase. Export JSON before ending the session.
+
+
+For PSA distribution assumptions, Monte Carlo precision, limitations and Markov validation rules, see [Model validation, PSA uncertainty and reproducibility](model-validation-and-psa.md).
