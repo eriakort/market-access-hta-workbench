@@ -113,7 +113,7 @@ def render():
         st.error(f"Model inputs need attention: {exc}")
         return
 
-    section_title("Base-case results")
+    section_title(1, "Base-case results")
     tiles = st.columns(4)
     for col, label, value in [
         (tiles[0], "Incremental cost", f"{result.incremental_cost:,.0f}"),
