@@ -136,7 +136,7 @@ def render():
             chart_rows.append({"Time (years)": horizon, "Cumulative incidence": value,
                                "Event cause": saved["labels"][cause]})
     for horizon, value in zip(saved["times"], saved["survival"]):
-        chart_rows.append({"Time (years": horizon, "Cumulative incidence": value,
+        chart_rows.append({"Time (years)": horizon, "Cumulative incidence": value,
                            "Event cause": "Event-free survival"})
     chart = pd.DataFrame(chart_rows)
     fig = px.line(chart, x="Time (years)", y="Cumulative incidence", color="Event cause",
