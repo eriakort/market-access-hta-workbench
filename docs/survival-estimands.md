@@ -17,3 +17,9 @@ where available. This tool does not infer a treatment effect, account for
 censoring, or quantify parameter/structural uncertainty. It is an estimand
 exploration and teaching aid, not a replacement for a prespecified statistical
 analysis plan.
+
+
+The estimands explorer supports the mixture-cure Weibull family as an
+explicit long-term event-free mixture assumption. The plateau is user-entered,
+not inferred from Kaplan–Meier coordinates; interpret it cautiously and
+stress-test against non-cure parametric families.
