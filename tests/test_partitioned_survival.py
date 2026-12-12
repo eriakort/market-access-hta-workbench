@@ -184,3 +184,55 @@ def test_invalid_post_progression_and_adverse_event_inputs_are_rejected(changes)
     treatment = replace(arm("Treatment", 0.08, 0.16), **changes)
     with pytest.raises(ValueError):
         run_partitioned_survival(treatment, arm("Control", 0.09, 0.18), horizon_years=3)
+
+
+
+def test_mixture_cure_weibull_has_long_term_survival_plateau():
+    curve = SurvivalCurve("mixture_cure_weibull", {
+        "scale": 4.0, "shape": 1.3, "cure_fraction": 0.25,
+    })
+    times = np.linspace(0, 1000, 1001)
+    values = curve.survival(times)
+    assert values[0] == pytest.approx(1.0)
+    assert values[-1] == pytest.approx(0.25, abs=1e-8)
+    assert np.all(np.diff(values) <= 1e-10)
+    assert np.all((values >= 0.25) & (values <= 1.0))
+
+
+@pytest.mark.parametrize("parameters", [
+    {"scale": 0, "shape": 1.2, "cure_fraction": 0.2},
+    {"scale": 5, "shape": 0, "cure_fraction": 0.2},
+    {"scale": 5, "shape": 1.2, "cure_fraction": 1.0},
+    {"scale": 5, "shape": 1.2, "cure_fraction": -0.1},
+])
+def test_mixture_cure_weibull_rejects_invalid_parameters(parameters):
+    with pytest.raises(ValueError, match="mixture-cure Weibull"):
+        SurvivalCurve("mixture_cure_weibull", parameters).survival([0, 1, 5])
+
+
+def test_mixture_cure_curve_integrates_in_partitioned_survival_model():
+    treatment = ArmInputs(
+        "Treatment",
+        SurvivalCurve("mixture_cure_weibull", {
+            "scale": 8, "shape": 1.2, "cure_fraction": 0.25,
+        }),
+        SurvivalCurve("weibull", {"scale": 3.5, "shape": 1.1}),
+        curve(rate=0.3), 1000, 100, 200, 900, 0.8, 0.5,
+    )
+    comparator = arm("Comparator", 0.12, 0.2)
+    result = run_partitioned_survival(treatment, comparator, horizon_years=20)
+    assert result.treatment.life_years > 0
+    assert np.isfinite(result.incremental_qaly)
+
+
+def test_mixture_cure_fraction_psa_is_reproducible_and_bounded():
+    from ma.partitioned_survival import _sample_curve
+    rng1 = np.random.default_rng(42)
+    rng2 = np.random.default_rng(42)
+    original = SurvivalCurve("mixture_cure_weibull", {
+        "scale": 5, "shape": 1.2, "cure_fraction": 0.3,
+    })
+    first = _sample_curve(original, 0.1, rng1)
+    second = _sample_curve(original, 0.1, rng2)
+    assert first.parameters == second.parameters
+    assert 0 <= first.parameters["cure_fraction"] < 1
