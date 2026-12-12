@@ -132,7 +132,7 @@ def render():
                 _csv_numbers(initial_raw, "Initial shares"),
                 _csv_numbers(costs_raw, "State costs"),
                 _csv_numbers(utilities_raw, "State utilities"),
-                transition_costs, None,
+                np.asarray(json.loads(transition_raw), dtype=float), None,
                 treatment_intensity_cv=np.asarray(json.loads(treatment_cv_raw), dtype=float),
                 comparator_intensity_cv=np.asarray(json.loads(comparator_cv_raw), dtype=float),
                 horizon_years=float(horizon), cycle_years=float(cycle),
