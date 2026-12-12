@@ -166,3 +166,11 @@ The oncology PSM can combine explicit model-family scenario weights with within-
 
 
 The oncology PSM also transfers exponential/Weibull censored-IPD fits and observed-information covariance directly into structural scenarios for joint PSA; see [advanced survival validation](docs/advanced-survival-validation.md).
+
+
+### Mixture-cure survival modelling
+
+The oncology partitioned-survival model and survival-estimands explorer support
+an explicit mixture-cure Weibull curve for scenarios with a long-term
+event-free fraction. The fraction is a user assumption, not an inferred
+biological cure rate; see [the PSM methodology notes](docs/partitioned-survival-model.md).
