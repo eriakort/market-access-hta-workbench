@@ -33,3 +33,8 @@ The multi-state workbench can propagate patient-cluster bootstrap generator draw
 For each economic simulation, one empirical generator matrix is sampled with replacement from each arm's bootstrap distribution. Because each matrix is sampled as a complete object, the empirical within-arm dependence among transition intensities is retained. The model then recalculates discounted costs and QALYs and derives incremental costs, QALYs, NMB and the probability of positive incremental NMB at the selected willingness-to-pay threshold.
 
 This approach replaces the independent lognormal CV approximation for transition intensities with an empirical sampling distribution. It does not pair treatment and comparator patients, estimate cross-arm covariance, or propagate uncertainty in state costs, utilities, transition costs, initial shares or discount rates. Bootstrap sampling uncertainty remains conditional on each source population and the constant-intensity cohort model. The resulting percentile ranges are simulation intervals, not confidence or credible intervals for the economic decision parameter.
+
+
+## Covariate-adjusted transition regression
+
+The companion regression workbench fits separate cause-specific exponential proportional-intensity models for each origin/destination transition. It uses numeric covariates, patient-cluster sandwich standard errors and reports a generator at mean covariate values. Zero-event transitions are explicitly left unestimated. See [the detailed methods note](multistate-covariate-regression.md) for assumptions and limitations.
