@@ -676,11 +676,12 @@ from ma.pages import partitioned_survival as partitioned_survival_page
 from ma.pages import external_survival_validation as external_survival_validation_page
 from ma.pages import competing_risks as competing_risks_page
 from ma.pages import competing_risks_comparison as competing_risks_comparison_page
+from ma.pages import adjusted_competing_risks as adjusted_competing_risks_page
 from ma.pages import survival_estimands as survival_estimands_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "academy", "training", "entrylevel", "bigprojects", "progress", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "partitioned_survival", "external_survival_validation", "competing_risks", "competing_risks_comparison", "survival_estimands", "audit", "evidence", "rwe", "submission", "country_access", "bim",
+    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "partitioned_survival", "external_survival_validation", "competing_risks", "competing_risks_comparison", "adjusted_competing_risks", "survival_estimands", "audit", "evidence", "rwe", "submission", "country_access", "bim",
                  "forecast", "erp", "launch", "portfolio_scenario"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "jca_planner", "itc", "synthesis"]),
@@ -705,6 +706,7 @@ MODULE_LABELS = {
     "external_survival_validation": "External survival validation",
     "competing_risks": "Competing-risks analysis",
     "competing_risks_comparison": "Comparative competing risks",
+    "adjusted_competing_risks": "Adjusted competing-risks regression",
     "survival_estimands": "RMST & survival estimands",
     "audit": "Model audit",
     "evidence": "Evidence synthesis",
@@ -2143,6 +2145,9 @@ elif module == "competing_risks":
 
 elif module == "competing_risks_comparison":
     competing_risks_comparison_page.render()
+
+elif module == "adjusted_competing_risks":
+    adjusted_competing_risks_page.render()
 
 elif module == "survival_estimands":
     survival_estimands_page.render()
