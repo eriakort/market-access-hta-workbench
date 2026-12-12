@@ -67,8 +67,21 @@ def _arm_editor(name, prefix, os_defaults, pfs_defaults, tot_defaults, cost_defa
         prog_utility = st.number_input("Progressed disease utility", -1.0, 1.0,
                                        float(cost_defaults[5]), step=0.01,
                                        key=f"{prefix}_prog_utility")
+        st.markdown("**Post-progression treatment and adverse events**")
+        switch_probability = st.slider("Share of progressed patients receiving subsequent therapy",
+                                        0.0, 1.0, 0.0, 0.05, key=f"{prefix}_switch_probability")
+        subsequent_cost = st.number_input("Subsequent therapy cost per month on therapy",
+                                          0.0, 1_000_000.0, 0.0, step=100.0,
+                                          key=f"{prefix}_subsequent_cost")
+        ae_rate = st.number_input("Adverse events per treatment-year", 0.0, 100.0, 0.0,
+                                  step=0.1, key=f"{prefix}_ae_rate")
+        ae_cost = st.number_input("Cost per adverse event", 0.0, 10_000_000.0, 0.0,
+                                  step=50.0, key=f"{prefix}_ae_cost")
+        ae_disutility = st.number_input("QALY loss per adverse event", 0.0, 2.0, 0.0,
+                                        step=0.01, key=f"{prefix}_ae_disutility")
     return ArmInputs(name, os_curve, pfs_curve, tot_curve, drug, admin, pfs_cost,
-                     prog_cost, pfs_utility, prog_utility)
+                     prog_cost, pfs_utility, prog_utility, switch_probability,
+                     subsequent_cost, ae_rate, ae_cost, ae_disutility)
 
 
 def render():
@@ -156,6 +169,8 @@ def render():
             ("Progression-free years", "pfs_years"),
             ("Progressed-disease years", "progressed_years"),
             ("Time on treatment (years)", "time_on_treatment_years"),
+            ("Subsequent therapy years", "subsequent_therapy_years"),
+            ("Expected adverse events", "expected_adverse_events"),
             ("Total discounted cost", "total_cost"),
         ]
     ])
@@ -171,10 +186,12 @@ def render():
         "psm_tx_pfs_family", "psm_tx_pfs_rate", "psm_tx_pfs_scale", "psm_tx_pfs_shape", "psm_tx_pfs_trend", "psm_tx_pfs_mu", "psm_tx_pfs_sigma",
         "psm_tx_tot_family", "psm_tx_tot_rate", "psm_tx_tot_scale", "psm_tx_tot_shape", "psm_tx_tot_trend", "psm_tx_tot_mu", "psm_tx_tot_sigma",
         "psm_tx_drug", "psm_tx_admin", "psm_tx_pfs_cost", "psm_tx_prog_cost", "psm_tx_pfs_utility", "psm_tx_prog_utility",
+        "psm_tx_switch_probability", "psm_tx_subsequent_cost", "psm_tx_ae_rate", "psm_tx_ae_cost", "psm_tx_ae_disutility",
         "psm_ctrl_os_family", "psm_ctrl_os_rate", "psm_ctrl_os_scale", "psm_ctrl_os_shape", "psm_ctrl_os_trend", "psm_ctrl_os_mu", "psm_ctrl_os_sigma",
         "psm_ctrl_pfs_family", "psm_ctrl_pfs_rate", "psm_ctrl_pfs_scale", "psm_ctrl_pfs_shape", "psm_ctrl_pfs_trend", "psm_ctrl_pfs_mu", "psm_ctrl_pfs_sigma",
         "psm_ctrl_tot_family", "psm_ctrl_tot_rate", "psm_ctrl_tot_scale", "psm_ctrl_tot_shape", "psm_ctrl_tot_trend", "psm_ctrl_tot_mu", "psm_ctrl_tot_sigma",
         "psm_ctrl_drug", "psm_ctrl_admin", "psm_ctrl_pfs_cost", "psm_ctrl_prog_cost", "psm_ctrl_pfs_utility", "psm_ctrl_prog_utility",
+        "psm_ctrl_switch_probability", "psm_ctrl_subsequent_cost", "psm_ctrl_ae_rate", "psm_ctrl_ae_cost", "psm_ctrl_ae_disutility",
         "psm_psa_cv", "psm_psa_n", "psm_psa_seed",
     ]
     section_title(2, "Probabilistic sensitivity analysis",
