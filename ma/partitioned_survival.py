@@ -296,3 +296,127 @@ def run_partitioned_survival(
         t, c, delta_cost, delta_qaly, icer, delta_nmb, threshold,
         int(horizon_years) * int(cycles_per_year), warnings,
     )
+
+
+
+@dataclass(frozen=True)
+class PartitionedSurvivalPSAResult:
+    incremental_cost: np.ndarray
+    incremental_qaly: np.ndarray
+    incremental_nmb: np.ndarray
+    requested_draws: int
+    accepted_draws: int
+    rejected_draws: int
+    seed: int
+
+    def probability_cost_effective(self) -> float:
+        return float(np.mean(self.incremental_nmb >= 0.0))
+
+    def summary(self) -> dict[str, tuple[float, float]]:
+        return {
+            "incremental_cost_95": tuple(float(v) for v in np.percentile(self.incremental_cost, [2.5, 97.5])),
+            "incremental_qaly_95": tuple(float(v) for v in np.percentile(self.incremental_qaly, [2.5, 97.5])),
+            "incremental_nmb_95": tuple(float(v) for v in np.percentile(self.incremental_nmb, [2.5, 97.5])),
+        }
+
+
+def _sample_curve(curve: SurvivalCurve, cv: float, rng: np.random.Generator) -> SurvivalCurve:
+    """Sample curve parameters using independent teaching distributions.
+
+    Positive parameters use moment-matched lognormal draws. Gompertz trend and
+    lognormal mu use normal draws. This deliberately does not imply a fitted
+    covariance matrix or evidence-based parameter uncertainty.
+    """
+    sampled: dict[str, float] = {}
+    for key, raw in curve.parameters.items():
+        value = float(raw)
+        if key in {"trend", "mu"}:
+            sd = max(abs(value), 0.05) * cv
+            sampled[key] = float(rng.normal(value, sd))
+        else:
+            if value <= 0:
+                raise ValueError(f"{curve.family} parameter {key} must be positive for PSA")
+            variance_factor = log(1.0 + cv * cv)
+            sigma = sqrt(variance_factor)
+            mu = log(value) - variance_factor / 2.0
+            sampled[key] = float(rng.lognormal(mu, sigma))
+    return SurvivalCurve(curve.family, sampled)
+
+
+def _sample_arm(arm: ArmInputs, cv: float, rng: np.random.Generator) -> ArmInputs:
+    return ArmInputs(
+        name=arm.name,
+        os=_sample_curve(arm.os, cv, rng),
+        pfs=_sample_curve(arm.pfs, cv, rng),
+        treatment_duration=_sample_curve(arm.treatment_duration, cv, rng),
+        drug_cost_per_month=arm.drug_cost_per_month,
+        administration_cost=arm.administration_cost,
+        pfs_cost_per_month=arm.pfs_cost_per_month,
+        progressed_cost_per_month=arm.progressed_cost_per_month,
+        pfs_utility=arm.pfs_utility,
+        progressed_utility=arm.progressed_utility,
+    )
+
+
+def run_partitioned_survival_psa(
+    treatment: ArmInputs,
+    comparator: ArmInputs,
+    *,
+    horizon_years: int = 20,
+    cycles_per_year: int = 12,
+    discount_cost: float = 0.035,
+    discount_qaly: float = 0.035,
+    threshold: float = 30000.0,
+    parameter_cv: float = 0.10,
+    simulations: int = 1000,
+    seed: int = 2026,
+) -> PartitionedSurvivalPSAResult:
+    """Run parameter-only PSA around entered parametric curve coefficients.
+
+    Costs, utilities, curve-family choice and structural assumptions remain
+    fixed. Invalid draws violating PFS <= OS are rejected and reported.
+    """
+    if not np.isfinite(parameter_cv) or not 0 <= parameter_cv <= 0.75:
+        raise ValueError("parameter CV must be between 0 and 0.75")
+    if isinstance(simulations, bool) or int(simulations) != simulations or not 100 <= simulations <= 5000:
+        raise ValueError("simulations must be an integer from 100 to 5,000")
+    if isinstance(seed, bool) or int(seed) != seed or not 0 <= seed <= 2**32 - 1:
+        raise ValueError("seed must be an integer from 0 to 4,294,967,295")
+    # Validate the deterministic inputs before starting the simulation.
+    run_partitioned_survival(
+        treatment, comparator, horizon_years=horizon_years,
+        cycles_per_year=cycles_per_year, discount_cost=discount_cost,
+        discount_qaly=discount_qaly, threshold=threshold,
+    )
+    rng = np.random.default_rng(int(seed))
+    costs: list[float] = []
+    qalys: list[float] = []
+    nmbs: list[float] = []
+    attempts = 0
+    max_attempts = int(simulations) * 20
+    while len(costs) < simulations and attempts < max_attempts:
+        attempts += 1
+        sampled_t = _sample_arm(treatment, parameter_cv, rng)
+        sampled_c = _sample_arm(comparator, parameter_cv, rng)
+        try:
+            result = run_partitioned_survival(
+                sampled_t, sampled_c, horizon_years=horizon_years,
+                cycles_per_year=cycles_per_year, discount_cost=discount_cost,
+                discount_qaly=discount_qaly, threshold=threshold,
+            )
+        except ValueError as exc:
+            if "PFS survival cannot exceed OS survival" in str(exc):
+                continue
+            raise
+        costs.append(result.incremental_cost)
+        qalys.append(result.incremental_qaly)
+        nmbs.append(result.incremental_nmb)
+    if len(costs) != simulations:
+        raise ValueError(
+            f"Only {len(costs)} valid PSA draws were obtained after {attempts} attempts; "
+            "review curve parameters and reduce parameter CV."
+        )
+    return PartitionedSurvivalPSAResult(
+        np.asarray(costs), np.asarray(qalys), np.asarray(nmbs),
+        int(simulations), len(costs), attempts - len(costs), int(seed),
+    )
