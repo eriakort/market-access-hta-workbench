@@ -1,4 +1,5 @@
 """Interactive partitioned-survival cost-effectiveness model."""
+import json
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -338,4 +339,68 @@ def render():
         st.warning(
             "Observed-information intervals are asymptotic and conditional on the selected family. "
             "No external validation, treatment-effect transportability, or model-family uncertainty is included."
+        )
+
+    st.markdown("---")
+    section_title(4, "Model-family and structural uncertainty",
+                  "Compare explicit alternative OS/PFS extrapolation structures and combine results using declared weights.")
+    st.caption(
+        "Enter plausible alternative curve structures for both arms. Scenario weights are explicit expert "
+        "judgements and are normalised to one; they are not inferred from RMSE, AIC or BIC. Costs, utilities, "
+        "time-on-treatment curves and pathway assumptions remain fixed at the base-case values."
+    )
+    def curve_spec(curve):
+        return {"family": curve.family, "parameters": dict(curve.parameters)}
+    default_scenarios = [{
+        "label": "Current base-case structure", "weight": 1.0,
+        "treatment_os": curve_spec(treatment.os),
+        "treatment_pfs": curve_spec(treatment.pfs),
+        "comparator_os": curve_spec(comparator.os),
+        "comparator_pfs": curve_spec(comparator.pfs),
+    }]
+    raw_scenarios = st.text_area(
+        "Structural scenarios (JSON array; add alternative families and weights)",
+        value=json.dumps(default_scenarios, indent=2), height=300,
+        key="psm_structural_scenarios",
+    )
+    if st.button("Run structural uncertainty analysis", key="psm_run_structural"):
+        try:
+            from ma.survival_structural import run_structural_uncertainty
+            scenario_inputs = json.loads(raw_scenarios)
+            structural = run_structural_uncertainty(
+                treatment, comparator, scenario_inputs,
+                horizon_years=int(horizon), cycles_per_year=int(cycles),
+                discount_cost=disc_cost, discount_qaly=disc_qaly, threshold=threshold,
+            )
+            st.session_state["psm_structural_result"] = {
+                "scenarios": [item.__dict__ for item in structural.scenarios],
+                "weights": list(structural.normalized_weights),
+                "expected_cost": structural.expected_incremental_cost,
+                "expected_qaly": structural.expected_incremental_qaly,
+                "expected_nmb": structural.expected_incremental_nmb,
+                "probability": structural.probability_cost_effective,
+                "nmb_interval": list(structural.incremental_nmb_interval),
+            }
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            st.error(f"Structural analysis could not complete: {exc}")
+    structural_result = st.session_state.get("psm_structural_result")
+    if structural_result:
+        st.write("**Weighted model-averaged outcomes**")
+        weighted = st.columns(4)
+        weighted[0].metric("Expected incremental cost", f"{structural_result['expected_cost']:,.0f}")
+        weighted[1].metric("Expected incremental QALYs", f"{structural_result['expected_qaly']:.3f}")
+        weighted[2].metric("Expected incremental NMB", f"{structural_result['expected_nmb']:,.0f}")
+        weighted[3].metric("Weighted CE probability", f"{structural_result['probability']:.1%}")
+        st.caption(
+            "Weighted incremental NMB scenario interval: "
+            f"{structural_result['nmb_interval'][0]:,.0f} to {structural_result['nmb_interval'][1]:,.0f}. "
+            "This is a weighted scenario range, not a confidence or credible interval."
+        )
+        detail = pd.DataFrame(structural_result["scenarios"])
+        detail["normalised_weight"] = structural_result["weights"]
+        st.dataframe(detail, hide_index=True, use_container_width=True)
+        st.warning(
+            "Model averaging is only as credible as the candidate structures and weights supplied. "
+            "Do not interpret subjective weights as posterior model probabilities. Assess clinical "
+            "plausibility, external validation and tail behaviour before decision use."
         )

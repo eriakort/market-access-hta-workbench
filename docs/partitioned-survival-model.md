@@ -87,3 +87,26 @@ The current survival PSA continues to vary survival-curve coefficients only;
 these additional pathway and adverse-event inputs remain fixed. Do not treat
 these simplified expected-value inputs as evidence-derived unless supported
 by cited clinical and economic sources.
+
+
+## Model-family and structural uncertainty
+
+The PSM page accepts an explicit JSON list of alternative OS/PFS curve structures
+for intervention and comparator. Each scenario has a label, non-negative weight,
+and four curve definitions (family plus parameter map). The engine re-runs the
+economic model for every candidate while holding time-on-treatment curves,
+costs, utilities, subsequent-therapy and adverse-event assumptions fixed.
+Scenario weights are normalised and used to calculate weighted incremental cost,
+QALYs, NMB and the probability of positive NMB. The page also reports a
+weighted scenario interval for incremental NMB.
+
+Weights are transparent user-specified judgements. They are not estimated from
+RMSE, AIC/BIC, nor presented as posterior model probabilities. The scenario
+interval is a weighted range across the supplied candidate structures, not a
+confidence or credible interval. This implementation addresses curve-family
+structural sensitivity only; it does not represent every possible structural
+choice (for example cure fractions, treatment waning, treatment switching
+effects, competing risks, or alternative state structures). It also does not
+combine parameter-level PSA draws with model-family uncertainty in a nested
+simulation. Candidate curves must be clinically plausible, supported by observed
+data and checked against external evidence and expert judgement.

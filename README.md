@@ -147,3 +147,14 @@ a substitute for external validation. See
 
 
 The partitioned-survival model also includes expected post-progression subsequent-therapy exposure/costs and treatment-related adverse-event costs/QALY losses. These are transparent simplified expected-value inputs; they do not adjust survival for treatment switching or model event-level severity and timing. See [partitioned-survival model documentation](docs/partitioned-survival-model.md).
+
+
+### Survival model-family and structural uncertainty
+
+The oncology PSM now compares explicit alternative OS/PFS curve structures
+using transparent scenario weights and reports weighted incremental cost,
+QALYs, NMB and cost-effectiveness probability. Weights are user judgements,
+not posterior probabilities or fit-statistic-derived values; the weighted
+scenario range is not a confidence interval. Costs, utilities and other
+structural assumptions remain fixed. See
+[partitioned-survival model documentation](docs/partitioned-survival-model.md).
