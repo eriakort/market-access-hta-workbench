@@ -39,7 +39,9 @@ def _validate(times, status, x, names, treatment_column, horizon):
     if not np.isfinite(s_float).all() or not np.equal(s_float, np.floor(s_float)).all():
         raise ValueError("Status codes must be integer values 0, 1 or 2.")
     s = s_float.astype(int)
-    if not set(np.unique(s)).issubset({0, 1, 2}) or not np.any(s == 1) or not np.any(s == 2):
+    if not set(np.unique(s)).issubset({0, 1, 2}):
+        raise ValueError("Status codes must be 0=censor, 1=event of interest, or 2=competing event.")
+    if not np.any(s == 1) or not np.any(s == 2):
         raise ValueError("Include at least one event of interest and one competing event; codes are 0, 1, 2.")
     if design.ndim != 2 or design.shape[0] != len(t) or design.shape[1] != len(names):
         raise ValueError("Covariate matrix, names and patient rows do not align.")
