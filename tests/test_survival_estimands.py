@@ -5,11 +5,11 @@ from ma.survival_estimands import compare_survival_estimands
 
 
 def test_exponential_rmst_has_closed_form_and_comparison():
-    rate_t, rate_c, horizon = 0.1, 0.2, 5.0
+    rate_t, rate_c, horizon = 0.1, 0.2, 10.0
     result = compare_survival_estimands(
         "exponential", {"rate": rate_t}, "exponential", {"rate": rate_c},
         observed_followup_years=3.0, horizon_years=horizon,
-        landmark_times=[1.0, 3.0, 5.0],
+        landmark_times=[1.0, 3.0, 5.0, 10.0],
     )
     expected_t = (1 - np.exp(-rate_t * horizon)) / rate_t
     expected_c = (1 - np.exp(-rate_c * horizon)) / rate_c
