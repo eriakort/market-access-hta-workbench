@@ -81,6 +81,11 @@ class ArmInputs:
     progressed_cost_per_month: float
     pfs_utility: float
     progressed_utility: float
+    subsequent_therapy_switch_probability: float = 0.0
+    subsequent_therapy_cost_per_month: float = 0.0
+    adverse_event_rate_per_treatment_year: float = 0.0
+    adverse_event_cost: float = 0.0
+    adverse_event_disutility: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -92,6 +97,8 @@ class ArmResult:
     pfs_years: float
     progressed_years: float
     time_on_treatment_years: float
+    subsequent_therapy_years: float
+    expected_adverse_events: float
     os_curve: tuple[float, ...]
     pfs_curve: tuple[float, ...]
 
@@ -214,6 +221,9 @@ def _validate_arm(arm: ArmInputs) -> None:
     numeric = (
         arm.drug_cost_per_month, arm.administration_cost, arm.pfs_cost_per_month,
         arm.progressed_cost_per_month, arm.pfs_utility, arm.progressed_utility,
+        arm.subsequent_therapy_switch_probability, arm.subsequent_therapy_cost_per_month,
+        arm.adverse_event_rate_per_treatment_year, arm.adverse_event_cost,
+        arm.adverse_event_disutility,
     )
     if not np.isfinite(numeric).all():
         raise ValueError(f"{arm.name}: all costs and utilities must be finite")
@@ -221,6 +231,18 @@ def _validate_arm(arm: ArmInputs) -> None:
         raise ValueError(f"{arm.name}: costs cannot be negative")
     if any(v < -1.0 or v > 1.0 for v in numeric[4:]):
         raise ValueError(f"{arm.name}: utilities must be between -1 and 1")
+    pathway = (arm.subsequent_therapy_switch_probability,
+               arm.subsequent_therapy_cost_per_month,
+               arm.adverse_event_rate_per_treatment_year,
+               arm.adverse_event_cost, arm.adverse_event_disutility)
+    if not np.isfinite(pathway).all():
+        raise ValueError(f"{arm.name}: subsequent therapy and adverse-event inputs must be finite")
+    if not 0 <= arm.subsequent_therapy_switch_probability <= 1:
+        raise ValueError(f"{arm.name}: subsequent-therapy switching probability must be between 0 and 1")
+    if min(pathway[1], pathway[2], pathway[3], pathway[4]) < 0:
+        raise ValueError(f"{arm.name}: subsequent-therapy and adverse-event inputs cannot be negative")
+    if arm.adverse_event_disutility > 2:
+        raise ValueError(f"{arm.name}: adverse-event disutility per event cannot exceed 2")
 
 
 def _evaluate_arm(arm: ArmInputs, horizon: int, cycles_per_year: int,
@@ -246,19 +268,26 @@ def _evaluate_arm(arm: ArmInputs, horizon: int, cycles_per_year: int,
     pfs_years = float(np.sum(pfs_mid * dt))
     progressed_years = float(np.sum(prog_mid * dt))
     tot_years = float(np.sum(tot_mid * dt))
+    subsequent_therapy_years = float(np.sum(prog_mid * arm.subsequent_therapy_switch_probability * dt))
+    expected_adverse_events = float(tot_years * arm.adverse_event_rate_per_treatment_year)
     qaly = float(np.sum(
         (pfs_mid * arm.pfs_utility + prog_mid * arm.progressed_utility)
         * dt * qaly_discount
-    ))
+    ) - np.sum(tot_mid * arm.adverse_event_rate_per_treatment_year
+               * arm.adverse_event_disutility * dt * qaly_discount))
     costs = (
         (tot_mid * arm.drug_cost_per_month * 12.0)
         + (pfs_mid * arm.pfs_cost_per_month * 12.0)
         + (prog_mid * arm.progressed_cost_per_month * 12.0)
+        + (prog_mid * arm.subsequent_therapy_switch_probability
+           * arm.subsequent_therapy_cost_per_month * 12.0)
+        + (tot_mid * arm.adverse_event_rate_per_treatment_year * arm.adverse_event_cost)
     ) * dt
     total_cost = float(np.sum(costs * cost_discount) + arm.administration_cost)
     return ArmResult(
         arm.name, life_years, qaly, total_cost, pfs_years, progressed_years,
-        tot_years, tuple(float(v) for v in os), tuple(float(v) for v in pfs),
+        tot_years, subsequent_therapy_years, expected_adverse_events,
+        tuple(float(v) for v in os), tuple(float(v) for v in pfs),
     )
 
 
@@ -287,7 +316,8 @@ def run_partitioned_survival(
     delta_nmb = threshold * delta_qaly - delta_cost
     warnings = (
         "Parametric extrapolation beyond observed follow-up is highly uncertain; justify the family using clinical plausibility and external evidence.",
-        "The model assumes PFS and OS curves define mutually exclusive PFS, progressed and dead occupancy; it does not explicitly model treatment switching or subsequent therapy.",
+        "Post-progression switching is represented as an expected proportion of progressed occupancy receiving subsequent therapy; it does not alter OS/PFS or estimate a causal treatment-switching effect.",
+        "Adverse events are represented as an expected event rate per treatment-year with per-event cost and disutility; event timing, severity mix and competing risks are not explicitly modelled.",
         "Treatment duration is modelled with a separate time-to-treatment-discontinuation curve and is not assumed equal to PFS.",
         "Utilities and costs are state-based teaching inputs; source, perspective, currency and subsequent-treatment costs must be specified for a decision submission.",
         "This deterministic engine does not propagate parameter, structural or model-selection uncertainty. Use the PSA/DSA workbench and external validation before decision use.",
@@ -355,6 +385,11 @@ def _sample_arm(arm: ArmInputs, cv: float, rng: np.random.Generator) -> ArmInput
         progressed_cost_per_month=arm.progressed_cost_per_month,
         pfs_utility=arm.pfs_utility,
         progressed_utility=arm.progressed_utility,
+        subsequent_therapy_switch_probability=arm.subsequent_therapy_switch_probability,
+        subsequent_therapy_cost_per_month=arm.subsequent_therapy_cost_per_month,
+        adverse_event_rate_per_treatment_year=arm.adverse_event_rate_per_treatment_year,
+        adverse_event_cost=arm.adverse_event_cost,
+        adverse_event_disutility=arm.adverse_event_disutility,
     )
 
 
