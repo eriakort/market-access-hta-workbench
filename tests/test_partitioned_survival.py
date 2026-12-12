@@ -140,3 +140,47 @@ def test_partitioned_survival_psa_rejects_invalid_settings(kwargs):
             arm("Treatment", 0.07, 0.16), arm("Control", 0.09, 0.22),
             horizon_years=2, **kwargs,
         )
+
+
+def test_subsequent_therapy_switching_adds_post_progression_cost_and_reports_exposure():
+    from dataclasses import replace
+    treatment = replace(
+        arm("Treatment", 0.08, 0.16, drug_cost=1000),
+        subsequent_therapy_switch_probability=0.5,
+        subsequent_therapy_cost_per_month=2000,
+    )
+    comparator = arm("Control", 0.09, 0.18, drug_cost=1000)
+    base = run_partitioned_survival(arm("Treatment", 0.08, 0.16, 1000), comparator,
+                                    horizon_years=5)
+    pathway = run_partitioned_survival(treatment, comparator, horizon_years=5)
+    assert pathway.treatment.subsequent_therapy_years > 0
+    assert pathway.treatment.total_cost > base.treatment.total_cost
+
+
+def test_adverse_events_add_expected_cost_and_reduce_qalys():
+    from dataclasses import replace
+    base_arm = arm("Treatment", 0.08, 0.16, drug_cost=1000)
+    ae_arm = replace(base_arm, adverse_event_rate_per_treatment_year=2.0,
+                     adverse_event_cost=500, adverse_event_disutility=0.02)
+    comparator = arm("Control", 0.09, 0.18, drug_cost=1000)
+    base = run_partitioned_survival(base_arm, comparator, horizon_years=5)
+    with_ae = run_partitioned_survival(ae_arm, comparator, horizon_years=5)
+    assert with_ae.treatment.expected_adverse_events == pytest.approx(
+        with_ae.treatment.time_on_treatment_years * 2.0
+    )
+    assert with_ae.treatment.total_cost > base.treatment.total_cost
+    assert with_ae.treatment.qalys < base.treatment.qalys
+
+
+@pytest.mark.parametrize("changes", [
+    {"subsequent_therapy_switch_probability": 1.1},
+    {"subsequent_therapy_cost_per_month": -1},
+    {"adverse_event_rate_per_treatment_year": float("nan")},
+    {"adverse_event_cost": -1},
+    {"adverse_event_disutility": -0.1},
+])
+def test_invalid_post_progression_and_adverse_event_inputs_are_rejected(changes):
+    from dataclasses import replace
+    treatment = replace(arm("Treatment", 0.08, 0.16), **changes)
+    with pytest.raises(ValueError):
+        run_partitioned_survival(treatment, arm("Control", 0.09, 0.18), horizon_years=3)
