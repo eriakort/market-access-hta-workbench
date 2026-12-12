@@ -8,7 +8,7 @@ CEA, Markov cohort modelling, PSA and Budget Impact Modelling now expose save, r
 
 A saved input snapshot is not a validated model, evidence register or reproducible submission by itself. Learners should document source provenance, structural assumptions, parameter distributions, perspective, currency, time horizon and model limitations. Outputs should be recalculated from inputs when reopened rather than trusted as stored results.
 
-The `ma_model_workspaces` migration has been applied and verified in the selected shared Supabase project. It creates only the HEMA Workbench modelling-workspaces table and does not change global Auth settings or unrelated tables.
+The original `ma_model_workspaces` table migration has been applied and verified in the selected shared Supabase project. The partitioned-survival module adds one follow-up migration to extend the existing `model_type` check constraint; apply `20261212103000_add_partitioned_survival_workspace_type.sql` before saving partitioned-survival workspaces. This migration changes only the allowed module discriminator on the existing HEMA Workbench table; it does not change RLS, ownership policies, global Auth settings or unrelated tables.
 
 
 ## Module-specific snapshot behaviour

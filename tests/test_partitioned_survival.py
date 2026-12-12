@@ -102,3 +102,41 @@ def test_partitioned_survival_rejects_invalid_costs_and_utilities():
     )
     with pytest.raises(ValueError, match="costs cannot be negative"):
         run_partitioned_survival(invalid, arm("Control", 0.1, 0.2))
+
+
+
+def test_partitioned_survival_psa_is_reproducible_and_reports_uncertainty():
+    from ma.partitioned_survival import run_partitioned_survival_psa
+
+    kwargs = dict(
+        horizon_years=5, cycles_per_year=4, parameter_cv=0.10,
+        simulations=100, seed=77, threshold=30000,
+    )
+    first = run_partitioned_survival_psa(
+        arm("Treatment", 0.07, 0.16), arm("Control", 0.09, 0.22, drug_cost=0), **kwargs
+    )
+    second = run_partitioned_survival_psa(
+        arm("Treatment", 0.07, 0.16), arm("Control", 0.09, 0.22, drug_cost=0), **kwargs
+    )
+    assert first.accepted_draws == 100
+    assert first.rejected_draws >= 0
+    assert first.probability_cost_effective() == pytest.approx(second.probability_cost_effective())
+    assert np.allclose(first.incremental_cost, second.incremental_cost)
+    assert np.allclose(first.incremental_qaly, second.incremental_qaly)
+    assert set(first.summary()) == {
+        "incremental_cost_95", "incremental_qaly_95", "incremental_nmb_95"
+    }
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"parameter_cv": -0.1}, {"parameter_cv": 0.8},
+    {"simulations": 99}, {"simulations": 5001}, {"seed": -1},
+])
+def test_partitioned_survival_psa_rejects_invalid_settings(kwargs):
+    from ma.partitioned_survival import run_partitioned_survival_psa
+
+    with pytest.raises(ValueError):
+        run_partitioned_survival_psa(
+            arm("Treatment", 0.07, 0.16), arm("Control", 0.09, 0.22),
+            horizon_years=2, **kwargs,
+        )
