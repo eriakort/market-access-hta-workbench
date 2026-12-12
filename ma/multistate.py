@@ -76,7 +76,7 @@ def _uniformized_exponential(q: np.ndarray, duration: float) -> np.ndarray:
     result = np.maximum(result, 0.0)
     result /= result.sum(axis=1, keepdims=True)
     for _ in range(pieces - 1):
-        result = result @ result if False else result @ _single_step_exponential(q, dt)
+        result = result @ _single_step_exponential(q, dt)
     return result
 
 
