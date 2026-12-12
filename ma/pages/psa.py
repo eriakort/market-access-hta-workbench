@@ -14,14 +14,51 @@ FOCUS = "Tirzepatide"
 
 
 def _fixed_spec(price, persistence, utility, events, event_cost, std_cost):
-    """One deterministic parameter set, so the base case is reproducible."""
+    """Deterministic base case; UI durations/counts are converted to annual model rates."""
     return {
         "annual_net_price": {"dist": "fixed", "value": price},
-        "years_on_therapy": {"dist": "fixed", "value": persistence},
+        "years_on_therapy": {"dist": "fixed", "value": persistence / 10.0},
         "utility_gain": {"dist": "fixed", "value": utility},
-        "events_avoided": {"dist": "fixed", "value": events},
+        "events_avoided": {"dist": "fixed", "value": events / 10.0},
         "event_cost": {"dist": "fixed", "value": event_cost},
         "standard_care_cost": {"dist": "fixed", "value": std_cost},
+        "horizon_years": {"dist": "fixed", "value": 10},
+        "discount_rate": {"dist": "fixed", "value": 0.035},
+    }
+
+
+def _gamma_or_fixed(mean, cv):
+    sd = mean * cv / 100.0
+    if mean <= 0 or sd <= 0:
+        return {"dist": "fixed", "value": mean}
+    return {"dist": "gamma", "mean": mean, "sd": sd, "min": 0.0}
+
+
+def _scaled_beta_or_fixed(mean, sd, high):
+    if mean <= 0 or mean >= high or sd <= 0:
+        return {"dist": "fixed", "value": mean}
+    # Keep the requested variance feasible while retaining the stated mean.
+    max_sd = np.sqrt(mean * (high - mean))
+    safe_sd = min(sd, max_sd * 0.95)
+    if safe_sd <= 0:
+        return {"dist": "fixed", "value": mean}
+    return {"dist": "scaled_beta", "low": 0.0, "high": high,
+            "mean": mean, "sd": safe_sd}
+
+
+def _uncertain_spec(price, persistence, utility, events, event_cost, std_cost,
+                    price_cv, persistence_sd, utility_sd, events_sd,
+                    event_cost_cv, std_cost_cv):
+    """Parameter-level uncertainty; duration and event counts are annualised over 10 years."""
+    return {
+        "annual_net_price": _gamma_or_fixed(price, price_cv),
+        "years_on_therapy": _scaled_beta_or_fixed(persistence / 10.0,
+                                                    persistence_sd / 10.0, 1.0),
+        "utility_gain": _scaled_beta_or_fixed(utility, utility_sd, 0.20),
+        "events_avoided": _scaled_beta_or_fixed(events / 10.0,
+                                                 events_sd / 10.0, 0.05),
+        "event_cost": _gamma_or_fixed(event_cost, event_cost_cv),
+        "standard_care_cost": _gamma_or_fixed(std_cost, std_cost_cv),
         "horizon_years": {"dist": "fixed", "value": 10},
         "discount_rate": {"dist": "fixed", "value": 0.035},
     }
@@ -30,16 +67,32 @@ def _fixed_spec(price, persistence, utility, events, event_cost, std_cost):
 @st.cache_data(show_spinner=False)
 def _run(price, persistence, utility, events, event_cost, std_cost, n, seed):
     strategies, _ = model.build_obesity_model()
-    spec = _fixed_spec(price, persistence, utility, events, event_cost, std_cost)
+    return model.run_psa(
+        strategies, _fixed_spec(price, persistence, utility, events, event_cost, std_cost),
+        n=int(n), seed=int(seed),
+    )
+
+
+@st.cache_data(show_spinner=False)
+def _run_psa(price, persistence, utility, events, event_cost, std_cost,
+             price_cv, persistence_sd, utility_sd, events_sd,
+             event_cost_cv, std_cost_cv, n, seed):
+    strategies, _ = model.build_obesity_model()
+    spec = _uncertain_spec(price, persistence, utility, events, event_cost, std_cost,
+                           price_cv, persistence_sd, utility_sd, events_sd,
+                           event_cost_cv, std_cost_cv)
     return model.run_psa(strategies, spec, n=int(n), seed=int(seed))
 
 
 @st.cache_data(show_spinner=False)
-def _tornado(price, persistence, utility, events, event_cost, std_cost, wtp):
-    strategies, spec = model.build_obesity_model()
-    base_spec = _fixed_spec(price, persistence, utility, events, event_cost, std_cost)
-    merged = {**spec, **base_spec}
-    return model.tornado(strategies, merged, REFERENCE, FOCUS, wtp)
+def _tornado(price, persistence, utility, events, event_cost, std_cost, wtp,
+             price_cv, persistence_sd, utility_sd, events_sd,
+             event_cost_cv, std_cost_cv):
+    strategies, _ = model.build_obesity_model()
+    spec = _uncertain_spec(price, persistence, utility, events, event_cost, std_cost,
+                           price_cv, persistence_sd, utility_sd, events_sd,
+                           event_cost_cv, std_cost_cv)
+    return model.tornado(strategies, spec, REFERENCE, FOCUS, wtp)
 
 
 def _plane(result, wtp):
@@ -122,6 +175,24 @@ def render():
     wtp = st.slider("Willingness-to-pay threshold (£ per QALY)", 5_000, 60_000, 30_000, step=1_000,
                     key="psa_wtp")
 
+    with st.expander("Parameter uncertainty assumptions", expanded=True):
+        st.caption(
+            "These are teaching assumptions, not study-derived distributions. Replace each with "
+            "evidence-based standard errors or credible ranges before using results in a submission."
+        )
+        u1, u2, u3 = st.columns(3)
+        price_cv = u1.slider("Annual price CV (%)", 0, 60, 20, 5, key="psa_price_cv")
+        persistence_sd = u2.slider("Persistence SD (years)", 0.05, 3.0, 0.75, 0.05,
+                                   key="psa_persistence_sd")
+        utility_sd = u3.slider("Utility-gain SD", 0.001, 0.05, 0.015, 0.001,
+                               format="%.3f", key="psa_utility_sd")
+        u4, u5, u6 = st.columns(3)
+        events_sd = u4.slider("Events-avoided SD", 0.005, 0.15, 0.04, 0.005,
+                              key="psa_events_sd")
+        event_cost_cv = u5.slider("Event-cost CV (%)", 0, 60, 20, 5, key="psa_event_cost_cv")
+        std_cost_cv = u6.slider("Standard-care cost CV (%)", 0, 60, 20, 5,
+                                key="psa_std_cost_cv")
+
     base = _run(price, persistence, utility, events, event_cost, std_cost, 1, 1)
     dcost, dqaly = base.incremental(REFERENCE)
     cost, qaly = float(dcost[FOCUS][0]), float(dqaly[FOCUS][0])
@@ -143,13 +214,18 @@ def render():
     seed = c2.number_input("Seed (for a reproducible run)", 0, 99_999, 2026, step=1, key="psa_seed")
     workspace_keys = [
         "psa_price", "psa_persist", "psa_util", "psa_events", "psa_event_cost",
-        "psa_std_cost", "psa_wtp", "psa_n", "psa_seed",
+        "psa_std_cost", "psa_wtp", "psa_n", "psa_seed", "psa_price_cv",
+        "psa_persistence_sd", "psa_utility_sd", "psa_events_sd",
+        "psa_event_cost_cv", "psa_std_cost_cv",
     ]
     render_workspace_manager(
         "psa", collect_workspace_inputs(workspace_keys), "psa",
         title="Saved PSA workspaces",
     )
-    result = _run(price, persistence, utility, events, event_cost, std_cost, n, seed)
+    result = _run_psa(
+        price, persistence, utility, events, event_cost, std_cost,
+        price_cv, persistence_sd, utility_sd, events_sd, event_cost_cv, std_cost_cv, n, seed,
+    )
 
     ce_prob = result.ce_probability(wtp)[FOCUS]
     evpi = result.evpi(wtp)
@@ -169,10 +245,33 @@ def render():
     tiles[2].markdown(tile_html("EVPI per patient", f"£{evpi:,.0f}",
                                 "value of perfect information"), unsafe_allow_html=True)
 
+    with st.expander("Monte Carlo precision and reproducibility"):
+        errors = result.probability_mcse(wtp)
+        intervals = result.probability_interval(wtp)
+        precision_rows = [
+            {
+                "Strategy": name,
+                "Cost-effective probability": result.ce_probability(wtp)[name],
+                "Monte Carlo SE": errors[name],
+                "Approx. 95% simulation interval": (
+                    f"{intervals[name][0] * 100:.1f}%–{intervals[name][1] * 100:.1f}%"
+                ),
+            }
+            for name in result.names
+        ]
+        st.dataframe(precision_rows, hide_index=True, use_container_width=True)
+        st.caption(
+            f"{n:,} iterations · seed {int(seed)}. These intervals describe Monte Carlo sampling "
+            "error only; they are not confidence intervals for clinical or economic parameters."
+        )
+
     st.plotly_chart(_plane(result, wtp), use_container_width=True)
 
     section_title(4, "Which input decides the answer?", "The tornado orders the drivers by how much the decision swings.")
-    base_nmb, bars = _tornado(price, persistence, utility, events, event_cost, std_cost, wtp)
+    base_nmb, bars = _tornado(
+        price, persistence, utility, events, event_cost, std_cost, wtp,
+        price_cv, persistence_sd, utility_sd, events_sd, event_cost_cv, std_cost_cv,
+    )
     st.plotly_chart(_tornado_chart(base_nmb, bars), use_container_width=True)
     if bars:
         top = bars[0]

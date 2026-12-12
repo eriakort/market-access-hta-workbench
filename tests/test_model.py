@@ -121,6 +121,53 @@ def test_evpi_is_positive():
     result = model.run_psa(strategies, spec, n=400, seed=4)
     assert result.evpi(30000) > 0
 
+def test_scaled_beta_samples_are_bounded_and_reproducible():
+    spec = {"persistence": {"dist": "scaled_beta", "low": 0.0, "high": 10.0,
+                           "mean": 3.0, "sd": 0.8}}
+    a = model.sample_parameters(spec, n=2000, seed=91)["persistence"]
+    b = model.sample_parameters(spec, n=2000, seed=91)["persistence"]
+    assert np.array_equal(a, b)
+    assert np.all((a >= 0.0) & (a <= 10.0))
+    assert np.mean(a) == pytest.approx(3.0, abs=0.12)
+
+
+@pytest.mark.parametrize("spec", [
+    {"p": {"dist": "scaled_beta", "low": 0, "high": 1, "mean": 0.5, "sd": 0.6}},
+    {"p": {"dist": "scaled_beta", "low": 2, "high": 1, "mean": 1.5, "sd": 0.1}},
+    {"p": {"dist": "gamma", "mean": 10, "sd": -1}},
+    {"p": {"dist": "uniform", "low": 2, "high": 1}},
+    {"p": {"dist": "fixed", "value": float("nan")}},
+])
+def test_distribution_spec_validation_rejects_impossible_values(spec):
+    with pytest.raises(ValueError):
+        model.validate_distribution_spec(spec)
+
+
+def test_psa_rejects_strategy_outputs_with_wrong_shape_or_non_finite_values():
+    bad_shape = model.Strategy("bad shape", lambda p: np.array([1.0]), lambda p: np.zeros(2))
+    with pytest.raises(ValueError, match="exactly 2 draws"):
+        model.run_psa([bad_shape, model.Strategy("other", lambda p: np.zeros(2),
+                                                lambda p: np.zeros(2))],
+                      {"x": {"dist": "fixed", "value": 1}}, n=2)
+    bad_values = model.Strategy("bad values", lambda p: np.full(2, np.nan),
+                                lambda p: np.zeros(2))
+    with pytest.raises(ValueError, match="non-finite"):
+        model.run_psa([bad_values, model.Strategy("other", lambda p: np.zeros(2),
+                                                  lambda p: np.zeros(2))],
+                      {"x": {"dist": "fixed", "value": 1}}, n=2)
+
+
+def test_psa_reports_monte_carlo_error_separately_from_parameter_uncertainty():
+    strategies, spec = model.build_obesity_model()
+    result = model.run_psa(strategies, spec, n=1000, seed=8)
+    probs = result.ce_probability(30000)
+    errors = result.probability_mcse(30000)
+    intervals = result.probability_interval(30000)
+    for name, probability in probs.items():
+        assert errors[name] == pytest.approx(np.sqrt(probability * (1 - probability) / 1000))
+        assert intervals[name][0] <= probability <= intervals[name][1]
+        assert 0 <= intervals[name][0] <= intervals[name][1] <= 1
+
 
 def test_psa_needs_two_strategies():
     strategies, spec = model.build_obesity_model()

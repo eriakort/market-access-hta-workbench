@@ -118,3 +118,8 @@ The Practise workspace includes a committee objection log for recording question
 CEA, Markov, PSA and Budget Impact scenarios support account-owned save/reopen/recalculate, rename, duplicate, delete and JSON import/export (guests remain session-only).
 
 All four modelling screens—CEA, Markov, PSA and BIM—support named, versioned scenario workspaces with account-owned save/reopen/recalculate/rename/duplicate/delete and portable JSON import/export. Each workspace stores editable inputs, assumptions and source notes; outputs are recalculated when reopened. Guests retain temporary session-only workspaces and can export JSON. See [docs/modelling-workspaces.md](docs/modelling-workspaces.md).
+
+
+### Model validation and probabilistic uncertainty
+
+The PSA engine validates parameter distributions and simulated outputs, uses explicit uncertainty assumptions (rather than fixed draws), reports Monte Carlo precision, and records the random seed. Markov model inputs include additional integrity checks. Teaching distributions remain illustrative and require evidence-based replacement and correlation assessment before HTA submission. See [model validation and PSA documentation](docs/model-validation-and-psa.md).

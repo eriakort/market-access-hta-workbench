@@ -70,6 +70,39 @@ def test_model_rejects_impossible_settings():
     with pytest.raises(ValueError, match="cycle_length"):
         markov.MarkovModel("x", states, m, (1.0, 0.0), cycle_length=0.0)
 
+def test_model_rejects_non_integer_cycles_non_finite_settings_and_duplicate_states():
+    states = (markov.State("A"), markov.State("B"))
+    matrix = np.array([[0.9, 0.1], [0.0, 1.0]])
+    with pytest.raises(ValueError, match="positive integer"):
+        markov.MarkovModel("x", states, matrix, (1.0, 0.0), cycles=2.5)
+    with pytest.raises(ValueError, match="finite and positive"):
+        markov.MarkovModel("x", states, matrix, (1.0, 0.0), cycle_length=float("nan"))
+    with pytest.raises(ValueError, match="finite and between"):
+        markov.MarkovModel("x", states, matrix, (1.0, 0.0), discount_rate=float("nan"))
+    with pytest.raises(ValueError, match="unique"):
+        markov.MarkovModel("x", (markov.State("A"), markov.State("A")),
+                           matrix, (1.0, 0.0))
+
+
+def test_state_and_start_distribution_reject_non_finite_values():
+    with pytest.raises(ValueError, match="state cost must be finite"):
+        markov.State("A", cost=float("inf"))
+    with pytest.raises(ValueError, match="utility must be finite"):
+        markov.State("A", utility=float("nan"))
+    with pytest.raises(ValueError, match="no greater than 1"):
+        markov.State("A", utility=1.1)
+    with pytest.raises(ValueError, match="non-finite"):
+        markov.validate_cohort([float("nan"), 1.0], 2)
+
+
+def test_comparison_rejects_invalid_willingness_to_pay():
+    result = markov.evaluate(markov.example_models()[0])
+    control = markov.evaluate(markov.example_models()[1])
+    with pytest.raises(ValueError, match="finite and non-negative"):
+        markov.Comparison(result, control, threshold=float("nan"))
+    with pytest.raises(ValueError, match="finite and non-negative"):
+        markov.Comparison(result, control, threshold=-1)
+
 
 # --------------------------------------------------------------- the trace
 def test_trace_shape_and_initial_state():
