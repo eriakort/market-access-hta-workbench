@@ -115,5 +115,6 @@ The Practise workspace includes a committee objection log for recording question
 
 
 ## Saved modelling workspaces
+CEA, Markov, PSA and Budget Impact scenarios support account-owned save/reopen/recalculate, rename, duplicate, delete and JSON import/export (guests remain session-only).
 
 The cost-effectiveness model now supports named, versioned scenario workspaces with account-owned save/reopen/rename/duplicate/delete and portable JSON import/export. Each workspace stores inputs, assumptions and source notes; reopening recalculates outputs. The storage contract covers CEA, Markov, PSA and BIM, with page-level integrations being delivered in batches. Guests retain temporary session-only workspaces and can export JSON. See [docs/modelling-workspaces.md](docs/modelling-workspaces.md) and apply the corresponding Supabase migration before deploying persistence.
