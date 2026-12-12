@@ -18,7 +18,7 @@ def _curve_editor(label, prefix, defaults):
     def default_at(index, fallback):
         return defaults[index] if len(defaults) > index else fallback
     family = st.selectbox(
-        f"{label} distribution", CURVE_FAMILIES,
+        f"{label} distribution", CURVE_FAMILIES + ("mixture_cure_weibull",),
         index=CURVE_FAMILIES.index(defaults[0]), key=f"{prefix}_family",
     )
     if family == "exponential":
@@ -37,6 +37,14 @@ def _curve_editor(label, prefix, defaults):
         trend = st.number_input("Hazard trend per year", min_value=-1.0, max_value=1.0,
                                 value=float(default_at(2, 0.05)), step=0.01, key=f"{prefix}_trend")
         params = {"rate": rate, "trend": trend}
+    elif family == "mixture_cure_weibull":
+        scale = st.number_input("Susceptible Weibull scale (years)", min_value=0.05, max_value=100.0,
+                                value=float(default_at(1, 5.0)), key=f"{prefix}_scale")
+        shape = st.number_input("Susceptible Weibull shape", min_value=0.05, max_value=10.0,
+                                value=float(default_at(2, 1.0)), key=f"{prefix}_shape")
+        cure = st.number_input("Long-term event-free fraction (mixture cure)", min_value=0.0, max_value=0.95,
+                               value=0.20, step=0.01, key=f"{prefix}_cure_fraction")
+        params = {"scale": scale, "shape": shape, "cure_fraction": cure}
     else:
         mu = st.number_input("Log-time mean (mu)", min_value=-5.0, max_value=5.0,
                              value=float(default_at(1, 1.5)), step=0.1, key=f"{prefix}_mu")
@@ -183,14 +191,14 @@ def render():
 
     workspace_keys = [
         "psm_horizon", "psm_cycles", "psm_disc_cost", "psm_disc_qaly", "psm_wtp",
-        "psm_tx_os_family", "psm_tx_os_rate", "psm_tx_os_scale", "psm_tx_os_shape", "psm_tx_os_trend", "psm_tx_os_mu", "psm_tx_os_sigma",
-        "psm_tx_pfs_family", "psm_tx_pfs_rate", "psm_tx_pfs_scale", "psm_tx_pfs_shape", "psm_tx_pfs_trend", "psm_tx_pfs_mu", "psm_tx_pfs_sigma",
-        "psm_tx_tot_family", "psm_tx_tot_rate", "psm_tx_tot_scale", "psm_tx_tot_shape", "psm_tx_tot_trend", "psm_tx_tot_mu", "psm_tx_tot_sigma",
+        "psm_tx_os_family", "psm_tx_os_rate", "psm_tx_os_scale", "psm_tx_os_shape", "psm_tx_os_trend", "psm_tx_os_mu", "psm_tx_os_sigma", "psm_tx_os_cure_fraction",
+        "psm_tx_pfs_family", "psm_tx_pfs_rate", "psm_tx_pfs_scale", "psm_tx_pfs_shape", "psm_tx_pfs_trend", "psm_tx_pfs_mu", "psm_tx_pfs_sigma", "psm_tx_pfs_cure_fraction",
+        "psm_tx_tot_family", "psm_tx_tot_rate", "psm_tx_tot_scale", "psm_tx_tot_shape", "psm_tx_tot_trend", "psm_tx_tot_mu", "psm_tx_tot_sigma", "psm_tx_tot_cure_fraction",
         "psm_tx_drug", "psm_tx_admin", "psm_tx_pfs_cost", "psm_tx_prog_cost", "psm_tx_pfs_utility", "psm_tx_prog_utility",
         "psm_tx_switch_probability", "psm_tx_subsequent_cost", "psm_tx_ae_rate", "psm_tx_ae_cost", "psm_tx_ae_disutility",
-        "psm_ctrl_os_family", "psm_ctrl_os_rate", "psm_ctrl_os_scale", "psm_ctrl_os_shape", "psm_ctrl_os_trend", "psm_ctrl_os_mu", "psm_ctrl_os_sigma",
-        "psm_ctrl_pfs_family", "psm_ctrl_pfs_rate", "psm_ctrl_pfs_scale", "psm_ctrl_pfs_shape", "psm_ctrl_pfs_trend", "psm_ctrl_pfs_mu", "psm_ctrl_pfs_sigma",
-        "psm_ctrl_tot_family", "psm_ctrl_tot_rate", "psm_ctrl_tot_scale", "psm_ctrl_tot_shape", "psm_ctrl_tot_trend", "psm_ctrl_tot_mu", "psm_ctrl_tot_sigma",
+        "psm_ctrl_os_family", "psm_ctrl_os_rate", "psm_ctrl_os_scale", "psm_ctrl_os_shape", "psm_ctrl_os_trend", "psm_ctrl_os_mu", "psm_ctrl_os_sigma", "psm_ctrl_os_cure_fraction",
+        "psm_ctrl_pfs_family", "psm_ctrl_pfs_rate", "psm_ctrl_pfs_scale", "psm_ctrl_pfs_shape", "psm_ctrl_pfs_trend", "psm_ctrl_pfs_mu", "psm_ctrl_pfs_sigma", "psm_ctrl_pfs_cure_fraction",
+        "psm_ctrl_tot_family", "psm_ctrl_tot_rate", "psm_ctrl_tot_scale", "psm_ctrl_tot_shape", "psm_ctrl_tot_trend", "psm_ctrl_tot_mu", "psm_ctrl_tot_sigma", "psm_ctrl_tot_cure_fraction",
         "psm_ctrl_drug", "psm_ctrl_admin", "psm_ctrl_pfs_cost", "psm_ctrl_prog_cost", "psm_ctrl_pfs_utility", "psm_ctrl_prog_utility",
         "psm_ctrl_switch_probability", "psm_ctrl_subsequent_cost", "psm_ctrl_ae_rate", "psm_ctrl_ae_cost", "psm_ctrl_ae_disutility",
         "psm_psa_cv", "psm_psa_n", "psm_psa_seed",
