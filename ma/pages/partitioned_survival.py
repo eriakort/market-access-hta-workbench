@@ -404,3 +404,66 @@ def render():
             "Do not interpret subjective weights as posterior model probabilities. Assess clinical "
             "plausibility, external validation and tail behaviour before decision use."
         )
+
+
+    st.markdown("---")
+    section_title(5, "Joint parameter and structural uncertainty",
+                  "Combine scenario-weighted model-family uncertainty with correlated survival-parameter draws.")
+    st.caption(
+        "This nested analysis uses the structural scenario JSON above. Add an optional "
+        "'parameter_covariance' object to each scenario to propagate within-curve uncertainty. "
+        "Matrices are covariance on log parameters: exponential [rate], Weibull [scale, shape]. "
+        "Curves without a matrix remain fixed."
+    )
+    joint_controls = st.columns(2)
+    joint_draws = joint_controls[0].select_slider(
+        "Draws per structural scenario", [100, 250, 500, 1000, 2000], value=250,
+        key="psm_joint_draws",
+    )
+    joint_seed = joint_controls[1].number_input(
+        "Joint PSA seed", 0, 4_294_967_295, 20261212, step=1,
+        key="psm_joint_seed",
+    )
+    if st.button("Run joint parameter + structural analysis", key="psm_run_joint"):
+        try:
+            from ma.survival_structural_joint import run_joint_survival_uncertainty
+            joint = run_joint_survival_uncertainty(
+                treatment, comparator, json.loads(raw_scenarios),
+                draws_per_scenario=int(joint_draws), seed=int(joint_seed),
+                horizon_years=int(horizon), cycles_per_year=int(cycles),
+                discount_cost=disc_cost, discount_qaly=disc_qaly, threshold=threshold,
+            )
+            st.session_state["psm_joint_result"] = {
+                "scenarios": [item.__dict__ for item in joint.scenarios],
+                "expected_cost": joint.expected_incremental_cost,
+                "expected_qaly": joint.expected_incremental_qaly,
+                "expected_nmb": joint.expected_incremental_nmb,
+                "probability": joint.probability_cost_effective,
+                "interval": list(joint.incremental_nmb_interval),
+                "accepted": joint.total_accepted_draws,
+                "rejected": joint.total_rejected_draws,
+                "seed": int(joint_seed),
+            }
+        except (ValueError, TypeError, json.JSONDecodeError, np.linalg.LinAlgError) as exc:
+            st.error(f"Joint uncertainty analysis could not complete: {exc}")
+    joint_result = st.session_state.get("psm_joint_result")
+    if joint_result:
+        metrics = st.columns(4)
+        metrics[0].metric("Weighted incremental cost", f"{joint_result['expected_cost']:,.0f}")
+        metrics[1].metric("Weighted incremental QALYs", f"{joint_result['expected_qaly']:.3f}")
+        metrics[2].metric("Weighted incremental NMB", f"{joint_result['expected_nmb']:,.0f}")
+        metrics[3].metric("Probability cost-effective", f"{joint_result['probability']:.1%}")
+        st.caption(
+            f"Weighted 95% simulation interval for incremental NMB: "
+            f"{joint_result['interval'][0]:,.0f} to {joint_result['interval'][1]:,.0f}. "
+            f"{joint_result['accepted']:,} accepted draws; {joint_result['rejected']:,} rejected "
+            f"for PFS/OS incoherence; seed {joint_result['seed']}."
+        )
+        st.dataframe(pd.DataFrame(joint_result["scenarios"]), hide_index=True,
+                     use_container_width=True)
+        st.warning(
+            "Outer weights are user judgements, not posterior probabilities. Covariance is only "
+            "within each individual curve; cross-curve, cross-arm and non-survival parameter "
+            "correlation are not represented. Simulation percentiles are conditional on the "
+            "entered assumptions and are not automatically calibrated credible intervals."
+        )
