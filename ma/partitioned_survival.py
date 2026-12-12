@@ -218,31 +218,29 @@ def fit_parametric_curve(
 def _validate_arm(arm: ArmInputs) -> None:
     if not arm.name.strip():
         raise ValueError("arm name is required")
-    numeric = (
-        arm.drug_cost_per_month, arm.administration_cost, arm.pfs_cost_per_month,
-        arm.progressed_cost_per_month, arm.pfs_utility, arm.progressed_utility,
-        arm.subsequent_therapy_switch_probability, arm.subsequent_therapy_cost_per_month,
-        arm.adverse_event_rate_per_treatment_year, arm.adverse_event_cost,
+    costs = (
+        arm.drug_cost_per_month, arm.administration_cost,
+        arm.pfs_cost_per_month, arm.progressed_cost_per_month,
+        arm.subsequent_therapy_cost_per_month, arm.adverse_event_cost,
+    )
+    utilities = (arm.pfs_utility, arm.progressed_utility)
+    pathway = (
+        arm.subsequent_therapy_switch_probability,
+        arm.adverse_event_rate_per_treatment_year,
         arm.adverse_event_disutility,
     )
-    if not np.isfinite(numeric).all():
-        raise ValueError(f"{arm.name}: all costs and utilities must be finite")
-    if min(numeric[:4]) < 0:
+    if not np.isfinite((*costs, *utilities, *pathway)).all():
+        raise ValueError(f"{arm.name}: all costs, utilities and pathway inputs must be finite")
+    if min(costs) < 0:
         raise ValueError(f"{arm.name}: costs cannot be negative")
-    if any(v < -1.0 or v > 1.0 for v in numeric[4:]):
-        raise ValueError(f"{arm.name}: utilities must be between -1 and 1")
-    pathway = (arm.subsequent_therapy_switch_probability,
-               arm.subsequent_therapy_cost_per_month,
-               arm.adverse_event_rate_per_treatment_year,
-               arm.adverse_event_cost, arm.adverse_event_disutility)
-    if not np.isfinite(pathway).all():
-        raise ValueError(f"{arm.name}: subsequent therapy and adverse-event inputs must be finite")
+    if any(value < -1.0 or value > 1.0 for value in utilities):
+        raise ValueError(f"{arm.name}: health-state utilities must be between -1 and 1")
     if not 0 <= arm.subsequent_therapy_switch_probability <= 1:
         raise ValueError(f"{arm.name}: subsequent-therapy switching probability must be between 0 and 1")
-    if min(pathway[1], pathway[2], pathway[3], pathway[4]) < 0:
-        raise ValueError(f"{arm.name}: subsequent-therapy and adverse-event inputs cannot be negative")
-    if arm.adverse_event_disutility > 2:
-        raise ValueError(f"{arm.name}: adverse-event disutility per event cannot exceed 2")
+    if arm.adverse_event_rate_per_treatment_year < 0:
+        raise ValueError(f"{arm.name}: adverse-event rate cannot be negative")
+    if not 0 <= arm.adverse_event_disutility <= 2:
+        raise ValueError(f"{arm.name}: adverse-event disutility per event must be between 0 and 2")
 
 
 def _evaluate_arm(arm: ArmInputs, horizon: int, cycles_per_year: int,
