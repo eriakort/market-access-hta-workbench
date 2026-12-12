@@ -10,6 +10,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ma import markov
+from ma.pages.model_workspace_ui import (
+    apply_pending_workspace, collect_workspace_inputs, render_workspace_manager,
+)
 from ma.ui import BORDER, INK, MUTED, TEAL, page_header, pill_html, section_title, tile_html
 
 TONES = {"Dominant": "positive", "Cost-effective": "positive", "Above threshold": "caution",
@@ -100,6 +103,9 @@ def _sensitivity_chart(base: float, bars: list[markov.SensitivityBar]) -> tuple[
 
 
 def render() -> None:
+    apply_pending_workspace(
+        "markov", dataframe_keys={"mk_states", "mk_matrix_drug", "mk_matrix_std"}
+    )
     page_header(
         "Analyse · Markov cohort model", "Build the structure, then watch the ICER move",
         "A cost-effectiveness model is a set of states, the probabilities of moving between them, and the "
@@ -188,6 +194,15 @@ def render() -> None:
     threshold = st.slider("Willingness-to-pay threshold (cost per QALY)", 10_000, 150_000, 30_000,
                           step=1_000, key="mk_wtp")
     comparison = markov.compare(treated, control, threshold)
+    workspace_keys = [
+        "mk_states", "mk_cycles", "mk_cycle_len", "mk_disc", "mk_half",
+        "mk_start_drug", "mk_matrix_drug", "mk_start_std", "mk_matrix_std", "mk_wtp",
+    ]
+    render_workspace_manager(
+        "markov", collect_workspace_inputs(workspace_keys), "markov",
+        title="Saved Markov model workspaces",
+    )
+
 
     section_title(3, "Results", "Discounted, per patient, over the whole horizon.")
     tiles = st.columns(4)
