@@ -174,3 +174,8 @@ The oncology partitioned-survival model and survival-estimands explorer support
 an explicit mixture-cure Weibull curve for scenarios with a long-term
 event-free fraction. The fraction is a user assumption, not an inferred
 biological cure rate; see [the PSM methodology notes](docs/partitioned-survival-model.md).
+
+
+### Competing-risks analysis
+
+A reusable Aalen-Johansen engine estimates cause-specific cumulative-incidence functions from right-censored individual patient data, with event-free survival, risk sets, event counts and optional reproducible patient-level bootstrap intervals. This avoids treating a competing event as ordinary censoring when estimating absolute event probabilities. It is a non-parametric descriptive estimator, not a causal model or extrapolation; see [competing-risks documentation](docs/competing-risks.md).
