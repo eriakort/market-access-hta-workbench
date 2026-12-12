@@ -34,3 +34,26 @@ All inputs are illustrative defaults. Currency, perspective, treatment switching
 This deterministic model does not propagate parameter, structural or model-selection uncertainty. It does not explicitly model treatment switching, subsequent treatment sequences, adverse events, or competing causes of death. Survival extrapolation beyond observed follow-up is highly uncertain. The page surfaces these limitations rather than presenting the outputs as submission-ready evidence.
 
 The model is an educational and exploratory tool, not a validated reference-case implementation. Users must source all curve parameters, costs and utilities and document clinical and economic validation before decision use.
+
+
+## Parameter uncertainty and saved scenarios
+
+The partitioned-survival page now includes an optional parameter-only probabilistic
+sensitivity analysis (PSA). It samples positive curve coefficients from
+moment-matched lognormal distributions and Gompertz trend / lognormal location
+coefficients from normal distributions. The entered coefficient of variation is
+applied independently to each coefficient. Draws that violate PFS ≤ OS are
+rejected; the accepted and rejected counts are reported.
+
+This is a teaching distribution generator, not a fitted joint parameter
+distribution. It does not estimate covariance from IPD, KM standard errors or
+published model covariance matrices. Costs, utilities, curve-family choice and
+model structure remain fixed. The displayed 95% ranges are simulation
+percentiles under the assumed distributions, not frequentist confidence
+intervals. A cost-effectiveness probability is conditional on those assumptions.
+
+Partitioned-survival scenarios can be saved to the same account-owned modelling
+workspace service as CEA, Markov, PSA and BIM. Workspaces preserve the entered
+curve families and coefficients, costs, utilities, horizon, discounting and PSA
+settings. Opening a workspace restores inputs and recalculates the model. Guest
+workspaces remain session-only and can be exported as JSON.
