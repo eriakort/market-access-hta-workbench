@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from ma.multistate import run_multistate_model
+from ma.multistate import run_multistate_model, run_multistate_psa
 from ma.ui import page_header, section_title
 
 
@@ -65,6 +65,23 @@ def render():
     cycle = b.selectbox("Cycle length", [1/12, 0.25, 0.5, 1.0], format_func=lambda x: {1/12: "Monthly", 0.25: "Quarterly", 0.5: "Six-monthly", 1.0: "Annual"}[x])
     discount = c.number_input("Annual discount rate (%)", min_value=0.0, max_value=20.0, value=3.5, step=0.5) / 100
 
+    section_title(4, "Comparative parameter uncertainty")
+    run_psa = st.checkbox("Run comparative PSA on transition intensities", value=False)
+    if run_psa:
+        default_comparator = q.copy()
+        if n == 3 and states == ["Stable", "Progressed", "Dead"] and np.allclose(q, [[-0.18, 0.15, 0.03], [0, -0.22, 0.22], [0, 0, 0]]):
+            default_comparator = np.array([[-0.21, 0.18, 0.03], [0.0, -0.22, 0.22], [0.0, 0.0, 0.0]])
+        default_cv = np.where(q > 0, 0.15, 0.0)
+        default_comparator_cv = np.where(default_comparator > 0, 0.15, 0.0)
+        comparator_raw = st.text_area("Comparator generator matrix Q (JSON)", json.dumps(default_comparator.tolist(), indent=2), height=160)
+        cv1, cv2 = st.columns(2)
+        treatment_cv_raw = cv1.text_area("Treatment transition-intensity CV matrix (JSON)", json.dumps(default_cv.tolist()), height=140)
+        comparator_cv_raw = cv2.text_area("Comparator transition-intensity CV matrix (JSON)", json.dumps(default_comparator_cv.tolist()), height=140)
+        p1, p2, p3 = st.columns(3)
+        psa_draws = p1.number_input("PSA simulations", min_value=100, max_value=10000, value=1000, step=100)
+        wtp = p2.number_input("Willingness to pay per QALY", min_value=0.0, value=30000.0, step=5000.0)
+        psa_seed = p3.number_input("Random seed", min_value=0, max_value=2147483647, value=2026, step=1)
+
     if st.button("Run multi-state model", type="primary"):
         try:
             result = run_multistate_model(
@@ -89,7 +106,7 @@ def render():
     saved = st.session_state.get("multistate_result")
     if not saved:
         return
-    section_title(4, "Cohort and economic results")
+    section_title(5, "Cohort and economic results")
     m1, m2, m3 = st.columns(3)
     m1.metric("Discounted costs", f"{saved['cost']:,.2f}")
     m2.metric("Discounted QALYs", f"{saved['qalys']:,.3f}")
@@ -107,3 +124,56 @@ def render():
     )
     for warning in saved["warnings"]:
         st.warning(warning)
+
+    if run_psa and st.button("Run comparative transition-intensity PSA", type="primary"):
+        try:
+            psa = run_multistate_psa(
+                states, q, np.asarray(json.loads(comparator_raw), dtype=float),
+                _csv_numbers(initial_raw, "Initial shares"),
+                _csv_numbers(costs_raw, "State costs"),
+                _csv_numbers(utilities_raw, "State utilities"),
+                transition_costs, None,
+                treatment_intensity_cv=np.asarray(json.loads(treatment_cv_raw), dtype=float),
+                comparator_intensity_cv=np.asarray(json.loads(comparator_cv_raw), dtype=float),
+                horizon_years=float(horizon), cycle_years=float(cycle),
+                cost_discount_rate=float(discount), utility_discount_rate=float(discount),
+                willingness_to_pay=float(wtp), simulations=int(psa_draws), seed=int(psa_seed),
+            )
+            st.session_state["multistate_psa"] = {
+                "incremental_cost": psa.incremental_cost.tolist(),
+                "incremental_qalys": psa.incremental_qalys.tolist(),
+                "incremental_nmb": psa.incremental_nmb.tolist(),
+                "probability": psa.probability_cost_effective,
+                "cost_interval": list(psa.cost_interval),
+                "qaly_interval": list(psa.qaly_interval),
+                "nmb_interval": list(psa.nmb_interval),
+                "simulations": psa.simulations, "seed": psa.seed, "wtp": psa.willingness_to_pay,
+            }
+        except (ValueError, TypeError, ArithmeticError, json.JSONDecodeError) as exc:
+            st.error(f"PSA could not run: {exc}")
+
+    psa_saved = st.session_state.get("multistate_psa") if run_psa else None
+    if psa_saved:
+        section_title(6, "Comparative PSA results")
+        st.caption(
+            f"{psa_saved['simulations']:,} simulations · seed {psa_saved['seed']} · "
+            f"WTP {psa_saved['wtp']:,.0f} per QALY"
+        )
+        x1, x2, x3 = st.columns(3)
+        x1.metric("Probability cost-effective", f"{psa_saved['probability']:.1%}")
+        x2.metric("Incremental cost 95% simulation interval",
+                  f"{psa_saved['cost_interval'][0]:,.0f} to {psa_saved['cost_interval'][1]:,.0f}")
+        x3.metric("Incremental QALY 95% simulation interval",
+                  f"{psa_saved['qaly_interval'][0]:.3f} to {psa_saved['qaly_interval'][1]:.3f}")
+        st.metric("Incremental NMB 95% simulation interval",
+                  f"{psa_saved['nmb_interval'][0]:,.0f} to {psa_saved['nmb_interval'][1]:,.0f}")
+        st.scatter_chart(pd.DataFrame({
+            "Incremental costs": psa_saved["incremental_cost"],
+            "Incremental QALYs": psa_saved["incremental_qalys"],
+        }), x="Incremental QALYs", y="Incremental costs")
+        st.warning(
+            "Only transition intensities vary in this PSA. Positive off-diagonal intensities are sampled "
+            "independently from moment-matched lognormal distributions; structural-zero transitions remain "
+            "zero. State costs, utilities, transition costs and cross-transition correlations are fixed. "
+            "This is parameter uncertainty conditional on the specified model structures, not structural uncertainty."
+        )
