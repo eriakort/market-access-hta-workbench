@@ -88,28 +88,33 @@ def estimate_transition_intensities(
     for origin in names:
         subset = frame[frame[from_col] == origin]
         exposure = float(subset["_duration"].sum())
-        if exposure <= 0:
-            raise ValueError(f"State '{origin}' has no observed person-time.")
+        terminal_without_followup = exposure <= 0 and origin in set(frame.loc[frame["_event"] == 1, "_to"])
+        if exposure <= 0 and not terminal_without_followup:
+            raise ValueError(f"State '{origin}' has no observed person-time and is not an observed terminal state.")
         for destination in names:
             if destination == origin:
                 continue
             count = int(((subset["_event"] == 1) & (subset["_to"] == destination)).sum())
-            rate = count / exposure
+            rate = count / exposure if exposure > 0 else 0.0
             q[index[origin], index[destination]] = rate
             alpha = 1.0 - confidence_level
-            if count:
+            if exposure <= 0:
+                lower, upper = 0.0, np.nan
+                se_log = np.nan
+            elif count:
                 se_log = 1.0 / math.sqrt(count)
                 lower = math.exp(math.log(rate) - z * se_log)
                 upper = math.exp(math.log(rate) + z * se_log)
                 ll += count * math.log(rate) - rate * exposure
             else:
+                se_log = np.nan
                 lower = 0.0
                 upper = -math.log(alpha / 2.0) / exposure
                 ll -= rate * exposure
             records.append({
                 "from_state": origin, "to_state": destination,
                 "events": count, "person_years": exposure,
-                "intensity_per_year": rate, "se_log_intensity": (1 / math.sqrt(count) if count else np.nan),
+                "intensity_per_year": rate, "se_log_intensity": se_log,
                 "ci_lower": lower, "ci_upper": upper,
                 "confidence_level": confidence_level,
             })
@@ -120,6 +125,7 @@ def estimate_transition_intensities(
         "Intervals are transition-specific Poisson/log-rate intervals; they do not account for within-patient clustering or covariates.",
         "This estimator does not model delayed entry, time-varying effects, recurrent-event dependence, or uncertainty in state classification.",
         "Use one row per at-risk spell ending at the first transition out of its origin state or censoring; do not create one row per possible destination.",
+        "A destination-only state with no observed person-time is treated as absorbing for this fitted generator; its outgoing intensities are fixed at zero and no confidence intervals are estimated. Confirm this clinical assumption before use.",
     )
     table = pd.DataFrame(records)
     return TransitionEstimate(
