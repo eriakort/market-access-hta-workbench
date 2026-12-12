@@ -24,3 +24,12 @@ The PSA returns simulation draws for incremental costs, QALYs and net monetary b
 ## Limitations
 
 This is a cohort model with constant transition intensities. It does not fit intensities from IPD, represent patient heterogeneity, estimate history-dependent transition effects unless users add tunnel states, or propagate uncertainty in state costs, utilities, transition costs, initial shares, or discount rates. Transition intensities are sampled independently within each arm; cross-transition and cross-arm correlation are not represented. PSA intervals are simulation intervals conditional on the specified distributions and model structures, not confidence or credible intervals. Structural uncertainty is not addressed by this PSA. Transition costs are expected cohort flows, not a microsimulation of individual events. The output is a transparent teaching and scenario-analysis engine, not a validated submission model. Validate structure, parameter sources and implementation independently before decision use.
+
+
+## Empirical patient-bootstrap economic PSA
+
+The multi-state workbench can propagate patient-cluster bootstrap generator draws into a comparative economic PSA. Estimate transitions separately for the treatment and comparator populations, run the patient-level bootstrap for each, and export each arm's generator-draw JSON. Upload both files and ensure their state names and order match the active model.
+
+For each economic simulation, one empirical generator matrix is sampled with replacement from each arm's bootstrap distribution. Because each matrix is sampled as a complete object, the empirical within-arm dependence among transition intensities is retained. The model then recalculates discounted costs and QALYs and derives incremental costs, QALYs, NMB and the probability of positive incremental NMB at the selected willingness-to-pay threshold.
+
+This approach replaces the independent lognormal CV approximation for transition intensities with an empirical sampling distribution. It does not pair treatment and comparator patients, estimate cross-arm covariance, or propagate uncertainty in state costs, utilities, transition costs, initial shares or discount rates. Bootstrap sampling uncertainty remains conditional on each source population and the constant-intensity cohort model. The resulting percentile ranges are simulation intervals, not confidence or credible intervals for the economic decision parameter.

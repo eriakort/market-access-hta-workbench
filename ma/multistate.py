@@ -333,3 +333,112 @@ def run_multistate_psa(
         simulations=int(simulations), seed=int(seed),
         willingness_to_pay=float(willingness_to_pay),
     )
+
+
+@dataclass(frozen=True)
+class MultiStateEmpiricalPSAResult:
+    """Comparative economic PSA driven by patient-bootstrap generator draws."""
+    incremental_cost: np.ndarray
+    incremental_qalys: np.ndarray
+    incremental_nmb: np.ndarray
+    probability_cost_effective: float
+    cost_interval: tuple[float, float]
+    qaly_interval: tuple[float, float]
+    nmb_interval: tuple[float, float]
+    treatment_cost: np.ndarray
+    comparator_cost: np.ndarray
+    treatment_qalys: np.ndarray
+    comparator_qalys: np.ndarray
+    simulations: int
+    seed: int
+    willingness_to_pay: float
+    treatment_source_draws: int
+    comparator_source_draws: int
+
+
+def run_multistate_empirical_psa(
+    states,
+    treatment_generator_draws,
+    comparator_generator_draws,
+    initial_distribution,
+    state_costs,
+    state_utilities,
+    treatment_transition_costs=None,
+    comparator_transition_costs=None,
+    *,
+    horizon_years=10.0,
+    cycle_years=1.0 / 12.0,
+    cost_discount_rate=0.035,
+    utility_discount_rate=0.035,
+    willingness_to_pay=30000.0,
+    simulations=1000,
+    seed=2026,
+) -> MultiStateEmpiricalPSAResult:
+    """Propagate patient-cluster bootstrap generator draws into economic PSA.
+
+    Treatment and comparator empirical draws are sampled independently with
+    replacement. Each supplied matrix must be a valid generator for the
+    declared state order. This method preserves empirical joint dependence
+    between transition intensities within each arm; it does not create
+    cross-arm pairing or propagate uncertainty in rewards and other inputs.
+    """
+    names = tuple(str(s).strip() for s in states)
+    n = len(names)
+    if n < 2 or any(not x for x in names) or len(set(names)) != n:
+        raise ValueError("Provide at least two unique, non-empty state names.")
+    treatment_draws = np.asarray(treatment_generator_draws, dtype=float)
+    comparator_draws = np.asarray(comparator_generator_draws, dtype=float)
+    for label, draws in (("Treatment", treatment_draws), ("Comparator", comparator_draws)):
+        if draws.ndim != 3 or draws.shape[1:] != (n, n) or draws.shape[0] < 2:
+            raise ValueError(f"{label} bootstrap draws must contain at least two {n}x{n} generator matrices.")
+        if not np.all(np.isfinite(draws)):
+            raise ValueError(f"{label} bootstrap draws must be finite.")
+        for matrix in draws:
+            _validate_generator(matrix, n)
+    if not isinstance(simulations, (int, np.integer)) or isinstance(simulations, bool) or not 100 <= simulations <= 10000:
+        raise ValueError("PSA simulations must be an integer between 100 and 10,000.")
+    if not isinstance(seed, (int, np.integer)) or isinstance(seed, bool) or seed < 0:
+        raise ValueError("PSA seed must be a non-negative integer.")
+    if not math.isfinite(willingness_to_pay) or willingness_to_pay < 0:
+        raise ValueError("Willingness-to-pay must be finite and non-negative.")
+    rng = np.random.default_rng(int(seed))
+    treatment_indices = rng.integers(0, len(treatment_draws), size=int(simulations))
+    comparator_indices = rng.integers(0, len(comparator_draws), size=int(simulations))
+    tc_t = np.zeros((n, n)) if treatment_transition_costs is None else treatment_transition_costs
+    tc_c = np.zeros((n, n)) if comparator_transition_costs is None else comparator_transition_costs
+    t_cost, c_cost, t_qaly, c_qaly = [], [], [], []
+    for ti, ci in zip(treatment_indices, comparator_indices):
+        tr = run_multistate_model(
+            names, treatment_draws[ti], initial_distribution, state_costs, state_utilities,
+            transition_costs=tc_t, horizon_years=horizon_years, cycle_years=cycle_years,
+            cost_discount_rate=cost_discount_rate, utility_discount_rate=utility_discount_rate,
+        )
+        cr = run_multistate_model(
+            names, comparator_draws[ci], initial_distribution, state_costs, state_utilities,
+            transition_costs=tc_c, horizon_years=horizon_years, cycle_years=cycle_years,
+            cost_discount_rate=cost_discount_rate, utility_discount_rate=utility_discount_rate,
+        )
+        t_cost.append(tr.discounted_cost)
+        c_cost.append(cr.discounted_cost)
+        t_qaly.append(tr.discounted_qalys)
+        c_qaly.append(cr.discounted_qalys)
+    t_cost = np.asarray(t_cost)
+    c_cost = np.asarray(c_cost)
+    t_qaly = np.asarray(t_qaly)
+    c_qaly = np.asarray(c_qaly)
+    dc = t_cost - c_cost
+    dq = t_qaly - c_qaly
+    dnmb = float(willingness_to_pay) * dq - dc
+    return MultiStateEmpiricalPSAResult(
+        incremental_cost=dc, incremental_qalys=dq, incremental_nmb=dnmb,
+        probability_cost_effective=float(np.mean(dnmb > 0)),
+        cost_interval=tuple(float(x) for x in np.percentile(dc, [2.5, 97.5])),
+        qaly_interval=tuple(float(x) for x in np.percentile(dq, [2.5, 97.5])),
+        nmb_interval=tuple(float(x) for x in np.percentile(dnmb, [2.5, 97.5])),
+        treatment_cost=t_cost, comparator_cost=c_cost,
+        treatment_qalys=t_qaly, comparator_qalys=c_qaly,
+        simulations=int(simulations), seed=int(seed),
+        willingness_to_pay=float(willingness_to_pay),
+        treatment_source_draws=len(treatment_draws),
+        comparator_source_draws=len(comparator_draws),
+    )
