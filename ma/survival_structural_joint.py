@@ -74,7 +74,7 @@ def _draw_curve(spec, covariance, rng, label):
     curve = _curve_spec(spec, label)
     if covariance is None:
         return curve
-    matrix, names = _covariance(covariance, curve.family, label)
+    matrix, names = covariance
     if set(curve.parameters) != set(names):
         raise ValueError(f"{label}: parameter names must be {names}")
     mean = np.log([curve.parameters[name] for name in names])
