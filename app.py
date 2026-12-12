@@ -160,6 +160,9 @@ from ma.pages import interview as interview_page, radar as radar_page  # noqa: E
 from ma.pages import forecast as forecast_page, pricing as pricing_page  # noqa: E402
 from ma.pages import mea as mea_page, us_gtn as us_gtn_page, itc as itc_page  # noqa: E402
 from ma.pages import cem as cem_page  # noqa: E402
+from ma.pages.model_workspace_ui import (
+    apply_pending_workspace, collect_workspace_inputs, render_workspace_manager,
+)  # noqa: E402
 from ma.pages import payer_game as payer_game_page, critique as critique_page  # noqa: E402
 from ma.pages.common import get_progress  # noqa: E402
 from ma.ui import (  # noqa: E402
@@ -1801,27 +1804,38 @@ elif module == "icer":
             st.caption("Select at least one market with an explicit threshold to see the chart.")
 
 elif module == "bim":
+    apply_pending_workspace("bim")
     page_header("Analyse · Budget impact", "Interactive budget impact model",
                 "Near-term affordability: patients treated, total spend and cost per member per month over three "
                 "years. All inputs are editable.", chip="Used in Mission 2")
 
-    country = st.selectbox("Market context", ["England (NICE)", "US", "Canada (CDA)", "France (HAS/CEPS)", "Other"])
+    country = st.selectbox("Market context", ["England (NICE)", "US", "Canada (CDA)", "France (HAS/CEPS)", "Other"], key="bim_country")
     cur = CURRENCY.get(country, REF_CURRENCY)
     c1, c2, c3 = st.columns(3)
     with c1:
-        covered_lives = st.number_input("Covered lives", value=1_000_000, step=100_000)
-        prevalence = st.slider("Obesity prevalence (%)", 10.0, 40.0, 29.0)
+        covered_lives = st.number_input("Covered lives", value=1_000_000, step=100_000, key="bim_lives")
+        prevalence = st.slider("Obesity prevalence (%)", 10.0, 40.0, 29.0, key="bim_prevalence")
     with c2:
-        eligible_pct = st.slider("Eligible % of obese", 5.0, 40.0, 12.0)
-        diagnosis_rate = st.slider("Treated rate (%)", 10.0, 70.0, 25.0)
+        eligible_pct = st.slider("Eligible % of obese", 5.0, 40.0, 12.0, key="bim_eligible_pct")
+        diagnosis_rate = st.slider("Treated rate (%)", 10.0, 70.0, 25.0, key="bim_diagnosis_rate")
     with c3:
         list_price = st.number_input(f"Annual list price ({cur})", value=float(BASE_PRICES.get(country, 2500)),
                                      step=100.0, key=f"bim_list_{country}")
-        discount = st.slider("Confidential discount off list (%)", 0, 60, 25)
+        discount = st.slider("Confidential discount off list (%)", 0, 60, 25, key="bim_discount")
 
-    y1_uptake = st.slider("Year 1 uptake (%)", 1.0, 40.0, 8.0)
-    y3_uptake = st.slider("Year 3 uptake (%)", 5.0, 60.0, 30.0)
-    cost_offset_pct = st.slider("Cost offset from avoided complications (% of net drug cost)", 0, 40, 10)
+    y1_uptake = st.slider("Year 1 uptake (%)", 1.0, 40.0, 8.0, key="bim_y1_uptake")
+    y3_uptake = st.slider("Year 3 uptake (%)", 5.0, 60.0, 30.0, key="bim_y3_uptake")
+    cost_offset_pct = st.slider("Cost offset from avoided complications (% of net drug cost)", 0, 40, 10, key="bim_cost_offset")
+    bim_workspace_keys = [
+        "bim_country", "bim_lives", "bim_prevalence", "bim_eligible_pct",
+        "bim_diagnosis_rate", f"bim_list_{country}", "bim_discount",
+        "bim_y1_uptake", "bim_y3_uptake", "bim_cost_offset",
+    ]
+    render_workspace_manager(
+        "budget_impact", collect_workspace_inputs(bim_workspace_keys), "bim",
+        title="Saved budget impact workspaces",
+    )
+
 
     # Discount applied once, to the list price. Cost offset is a simplification
     # (no time lag, proportional to drug cost) — to be replaced in a later step.
