@@ -104,3 +104,55 @@ def save_project_workspace(workspace: dict) -> None:
          "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
         prefer="resolution=merge-duplicates,return=minimal",
     )
+
+
+# Saved modelling scenarios are isolated from progress and project-studio records.
+def load_model_workspaces(model_type: str) -> list[dict]:
+    from ma.model_workspaces import validate_workspace
+    if st.session_state.get("ma_guest_mode"):
+        return [validate_workspace(x, model_type) for x in
+                st.session_state.setdefault("ma_model_workspaces", {}).values()
+                if x.get("model_type") == model_type]
+    user_id = _user_id()
+    rows = rest_request(
+        "GET",
+        f"/rest/v1/ma_model_workspaces?select=workspace_id,payload&user_id=eq.{quote(user_id)}&model_type=eq.{quote(model_type)}&order=updated_at.desc",
+    )
+    items = []
+    for row in rows or []:
+        try:
+            item = validate_workspace(row.get("payload"), model_type)
+            if item["workspace_id"] == row.get("workspace_id"):
+                items.append(item)
+        except (ValueError, TypeError):
+            continue
+    return items
+
+
+def save_model_workspace(workspace: dict) -> None:
+    from ma.model_workspaces import validate_workspace
+    clean = validate_workspace(workspace)
+    if st.session_state.get("ma_guest_mode"):
+        st.session_state.setdefault("ma_model_workspaces", {})[clean["workspace_id"]] = clean
+        return
+    user_id = _user_id()
+    rest_request(
+        "POST",
+        "/rest/v1/ma_model_workspaces?on_conflict=user_id,workspace_id",
+        {"user_id": user_id, "workspace_id": clean["workspace_id"],
+         "model_type": clean["model_type"], "name": clean["name"],
+         "payload": clean, "schema_version": clean["schema_version"],
+         "updated_at": clean["updated_at"]},
+        prefer="resolution=merge-duplicates,return=minimal",
+    )
+
+
+def delete_model_workspace(workspace_id: str) -> None:
+    if st.session_state.get("ma_guest_mode"):
+        st.session_state.setdefault("ma_model_workspaces", {}).pop(workspace_id, None)
+        return
+    user_id = _user_id()
+    rest_request(
+        "DELETE",
+        f"/rest/v1/ma_model_workspaces?user_id=eq.{quote(user_id)}&workspace_id=eq.{quote(workspace_id)}",
+    )

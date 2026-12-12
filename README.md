@@ -112,3 +112,8 @@ The Analyse workspace includes an editable multi-market launch and access scenar
 ## HTA committee response tracker
 
 The Practise workspace includes a committee objection log for recording questions, impact, accountable owner, due date, response text, evidence-register IDs and resolution rationale. It flags overdue and unresolved high-impact items, validates evidence references and exports a Markdown response log. Workflow readiness is administrative only and does not establish scientific adequacy or predict committee acceptance.
+
+
+## Saved modelling workspaces
+
+The cost-effectiveness model now supports named, versioned scenario workspaces with account-owned save/reopen/rename/duplicate/delete and portable JSON import/export. Each workspace stores inputs, assumptions and source notes; reopening recalculates outputs. The storage contract covers CEA, Markov, PSA and BIM, with page-level integrations being delivered in batches. Guests retain temporary session-only workspaces and can export JSON. See [docs/modelling-workspaces.md](docs/modelling-workspaces.md) and apply the corresponding Supabase migration before deploying persistence.
