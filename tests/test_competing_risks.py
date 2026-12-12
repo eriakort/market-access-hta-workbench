@@ -62,13 +62,13 @@ from ma.competing_risks import compare_competing_risks, bootstrap_competing_risk
 def test_two_arm_comparison_reports_cif_difference_and_ratio():
     result = compare_competing_risks(
         [1, 2, 3, 4], [1, 1, 0, 0],
-        [1, 2, 3, 4], [2, 2, 0, 0],
+        [1, 2, 3, 4], [1, 2, 0, 0],
         [1, 2, 3, 4],
     )
-    assert result["risk_difference"][1][0] == pytest.approx(.25)
-    assert result["risk_difference"][2][0] == pytest.approx(-.25)
-    assert result["risk_ratio"][1][0] == pytest.approx(2.0)
-    assert result["risk_ratio"][2][0] == pytest.approx(0.0)
+    assert result["risk_difference"][1][1] == pytest.approx(.25)
+    assert result["risk_difference"][2][1] == pytest.approx(-.25)
+    assert result["risk_ratio"][1][1] == pytest.approx(2.0)
+    assert result["risk_ratio"][2][1] == pytest.approx(0.0)
 
 
 def test_comparison_supports_cause_absent_from_one_arm():
