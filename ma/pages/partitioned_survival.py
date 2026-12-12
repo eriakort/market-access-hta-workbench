@@ -325,21 +325,79 @@ def render():
         } for fit in ipd_fits])
         st.dataframe(fit_table, hide_index=True, use_container_width=True)
         st.caption("AIC/BIC compare in-sample likelihood fit; they do not establish clinical plausibility or validate long-term extrapolation.")
-        selected = ipd_fits[0]
-        if selected.covariance_log_parameters is not None:
+        selected_family = st.selectbox(
+            "IPD fit to transfer", [fit.family for fit in ipd_fits],
+            key="psm_ipd_transfer_family",
+        )
+        selected_fit = next(fit for fit in ipd_fits if fit.family == selected_family)
+        if selected_fit.covariance_log_parameters is not None:
             try:
-                draws = sample_fitted_parameters(selected, draws=1000, seed=2026)
-                st.write(f"Correlated log-parameter draws available for the lower-AIC {selected.family} model.")
-                st.dataframe(pd.DataFrame(draws, columns=selected.parameter_names).describe().T,
+                draws = sample_fitted_parameters(selected_fit, draws=1000, seed=2026)
+                st.write(f"Correlated log-parameter draws available for the {selected_fit.family} model.")
+                st.dataframe(pd.DataFrame(draws, columns=selected_fit.parameter_names).describe().T,
                              use_container_width=True)
             except ValueError as exc:
                 st.warning(str(exc))
-        if selected.convergence_warning:
-            st.warning(selected.convergence_warning)
+        if selected_fit.convergence_warning:
+            st.warning(selected_fit.convergence_warning)
         st.warning(
             "Observed-information intervals are asymptotic and conditional on the selected family. "
-            "No external validation, treatment-effect transportability, or model-family uncertainty is included."
+            "They do not establish external validity or transportability to another trial population."
         )
+        if selected_fit.covariance_log_parameters is not None:
+            transfer_target = st.selectbox(
+                "Apply this IPD fit to structural curve",
+                ["treatment_os", "treatment_pfs", "comparator_os", "comparator_pfs"],
+                format_func=lambda value: {
+                    "treatment_os": "Intervention OS",
+                    "treatment_pfs": "Intervention PFS",
+                    "comparator_os": "Comparator OS",
+                    "comparator_pfs": "Comparator PFS",
+                }[value],
+                key="psm_ipd_transfer_target",
+            )
+            if st.button("Transfer fitted curve + covariance to structural scenario",
+                         key="psm_ipd_transfer_button"):
+                try:
+                    from ma.survival_validation import ipd_fit_to_scenario_curve
+                    payload = ipd_fit_to_scenario_curve(selected_fit)
+                    scenario_text = st.session_state.get("psm_structural_scenarios")
+                    scenarios = json.loads(scenario_text) if scenario_text else [{
+                        "label": "IPD-calibrated scenario", "weight": 1.0,
+                        "treatment_os": {"family": treatment.os.family, "parameters": dict(treatment.os.parameters)},
+                        "treatment_pfs": {"family": treatment.pfs.family, "parameters": dict(treatment.pfs.parameters)},
+                        "comparator_os": {"family": comparator.os.family, "parameters": dict(comparator.os.parameters)},
+                        "comparator_pfs": {"family": comparator.pfs.family, "parameters": dict(comparator.pfs.parameters)},
+                    }]
+                    if not isinstance(scenarios, list) or not scenarios:
+                        raise ValueError("Structural scenarios must be a non-empty JSON array.")
+                    scenario_index = 0
+                    scenarios[scenario_index][transfer_target] = payload["curve"]
+                    covariance = scenarios[scenario_index].setdefault("parameter_covariance", {})
+                    covariance[transfer_target] = payload["parameter_covariance"]
+                    st.session_state["psm_structural_scenarios"] = json.dumps(scenarios, indent=2)
+                    st.session_state["psm_ipd_transfer_audit"] = {
+                        "target": transfer_target, "family": selected_fit.family,
+                        "n": selected_fit.n, "events": selected_fit.events,
+                        "aic": selected_fit.aic, "bic": selected_fit.bic,
+                        "covariance_scale": payload["covariance_scale"],
+                    }
+                    st.success(
+                        f"Transferred {selected_fit.family} fit ({selected_fit.n} patients, "
+                        f"{selected_fit.events} events) to the first structural scenario. "
+                        "Review the updated JSON before running joint uncertainty."
+                    )
+                except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                    st.error(f"Could not transfer IPD fit: {exc}")
+        else:
+            st.info("This fit has no estimable observed-information covariance and cannot be transferred into joint PSA.")
+        audit = st.session_state.get("psm_ipd_transfer_audit")
+        if audit:
+            st.caption(
+                f"Last transfer: {audit['target']} · {audit['family']} · "
+                f"n={audit['n']}, events={audit['events']} · AIC {audit['aic']:.2f}, "
+                f"BIC {audit['bic']:.2f} · covariance on {audit['covariance_scale']}."
+            )
 
     st.markdown("---")
     section_title(4, "Model-family and structural uncertainty",
