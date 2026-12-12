@@ -103,7 +103,7 @@ def bootstrap_cumulative_incidence(times, event_types, evaluation_times, *, draw
         except ValueError:
             continue
         for c in samples:
-            samples[c].append(estimate[c])
+            samples[c].append(estimate.get(c, np.zeros(len(grid))))
     alpha = (1-confidence)/2
     lower, upper = {}, {}
     accepted = min((len(v) for v in samples.values()), default=0)
