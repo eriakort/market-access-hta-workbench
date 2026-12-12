@@ -114,3 +114,84 @@ def bootstrap_cumulative_incidence(times, event_types, evaluation_times, *, draw
         lower[c] = np.quantile(matrix, alpha, axis=0)
         upper[c] = np.quantile(matrix, 1-alpha, axis=0)
     return CompetingRisksBootstrap(grid, point, lower, upper, accepted, int(draws), int(seed))
+
+
+@dataclass(frozen=True)
+class CompetingRisksComparisonBootstrap:
+    evaluation_times: np.ndarray
+    difference_lower: dict
+    difference_upper: dict
+    accepted_draws: int
+    requested_draws: int
+    seed: int
+
+
+def compare_competing_risks(
+    treatment_times, treatment_event_types, comparator_times, comparator_event_types,
+    evaluation_times,
+):
+    """Descriptive two-arm CIF comparison; positive difference means higher treatment-arm risk."""
+    tt, te = _validate(treatment_times, treatment_event_types)
+    ct, ce = _validate(comparator_times, comparator_event_types)
+    grid = np.asarray(evaluation_times, dtype=float)
+    if grid.ndim != 1 or len(grid) == 0 or not np.isfinite(grid).all() or (grid < 0).any():
+        raise ValueError("evaluation times must be a non-empty finite non-negative vector")
+    if np.any(np.diff(grid) < 0):
+        raise ValueError("evaluation times must be sorted in ascending order")
+    if np.any(grid > min(float(np.max(tt)), float(np.max(ct)))):
+        raise ValueError("evaluation times must not exceed either arm's maximum observed follow-up")
+    tr = fit_competing_risks(tt, te).at(grid)["cumulative_incidence"]
+    co = fit_competing_risks(ct, ce).at(grid)["cumulative_incidence"]
+    causes = tuple(sorted(set(tr) | set(co)))
+    treatment_cif, comparator_cif, differences, ratios = {}, {}, {}, {}
+    for cause in causes:
+        a = tr.get(cause, np.zeros(len(grid)))
+        b = co.get(cause, np.zeros(len(grid)))
+        treatment_cif[cause] = a
+        comparator_cif[cause] = b
+        differences[cause] = a - b
+        ratios[cause] = np.divide(a, b, out=np.full(len(grid), np.nan), where=b > 0)
+    return {
+        "times": grid, "causes": causes,
+        "treatment_cif": treatment_cif, "comparator_cif": comparator_cif,
+        "risk_difference": differences, "risk_ratio": ratios,
+    }
+
+
+def bootstrap_competing_risks_comparison(
+    treatment_times, treatment_event_types, comparator_times, comparator_event_types,
+    evaluation_times, *, draws=1000, seed=2026, confidence=0.95,
+):
+    """Stratified patient bootstrap for between-arm CIF differences; no arm-label permutation."""
+    tt, te = _validate(treatment_times, treatment_event_types)
+    ct, ce = _validate(comparator_times, comparator_event_types)
+    grid = np.asarray(evaluation_times, dtype=float)
+    point = compare_competing_risks(tt, te, ct, ce, grid)
+    if isinstance(draws, bool) or int(draws) != draws or not 100 <= draws <= 10000:
+        raise ValueError("draws must be an integer from 100 to 10,000")
+    if isinstance(seed, bool) or int(seed) != seed or not 0 <= seed <= 2**32 - 1:
+        raise ValueError("seed must be an integer from 0 to 4,294,967,295")
+    if not np.isfinite(confidence) or not 0.5 < confidence < 1:
+        raise ValueError("confidence must be between 0.5 and 1")
+    rng = np.random.default_rng(int(seed))
+    samples = {cause: [] for cause in point["causes"]}
+    for _ in range(int(draws)):
+        ti = rng.integers(0, len(tt), size=len(tt))
+        ci = rng.integers(0, len(ct), size=len(ct))
+        try:
+            estimate = compare_competing_risks(tt[ti], te[ti], ct[ci], ce[ci], grid)
+        except ValueError:
+            continue
+        for cause in samples:
+            samples[cause].append(estimate["risk_difference"][cause])
+    accepted = min((len(v) for v in samples.values()), default=0)
+    if accepted < max(50, int(draws * 0.5)):
+        raise ValueError("too few valid stratified bootstrap samples; inspect event frequency")
+    alpha = (1 - confidence) / 2
+    lower = {cause: np.quantile(np.asarray(values), alpha, axis=0)
+             for cause, values in samples.items()}
+    upper = {cause: np.quantile(np.asarray(values), 1 - alpha, axis=0)
+             for cause, values in samples.items()}
+    return CompetingRisksComparisonBootstrap(
+        grid, lower, upper, accepted, int(draws), int(seed)
+    )
