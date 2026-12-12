@@ -75,6 +75,59 @@ def _beta_params(mean: float, sd: float) -> tuple[float, float]:
     return a, a * (1 - mean) / mean
 
 
+def validate_distribution_spec(spec: DistSpec) -> None:
+    """Reject malformed or mathematically impossible PSA parameter distributions."""
+    if not isinstance(spec, Mapping) or not spec:
+        raise ValueError("distribution spec must be a non-empty mapping")
+    allowed = {"fixed", "normal", "lognormal", "gamma", "beta", "scaled_beta", "uniform"}
+    for name, d in spec.items():
+        if not isinstance(name, str) or not name or not isinstance(d, Mapping):
+            raise ValueError("each distribution needs a non-empty name and mapping")
+        kind = d.get("dist")
+        if kind not in allowed:
+            raise ValueError(f"unknown distribution {kind!r} for {name}")
+        required = {
+            "fixed": ("value",), "normal": ("mean", "sd"),
+            "lognormal": ("mean", "sd"), "gamma": ("mean", "sd"),
+            "beta": ("mean", "sd"), "scaled_beta": ("low", "high", "mean", "sd"),
+            "uniform": ("low", "high"),
+        }[kind]
+        try:
+            values = {key: float(d[key]) for key in required}
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f"{name}: {kind} distribution is missing numeric parameters") from None
+        if not np.isfinite(list(values.values())).all():
+            raise ValueError(f"{name}: distribution parameters must be finite")
+        if kind == "fixed":
+            pass
+        elif kind in {"normal", "lognormal", "gamma", "beta"}:
+            mean, sd = values["mean"], values["sd"]
+            if sd < 0 or (kind in {"gamma", "beta"} and sd == 0):
+                raise ValueError(f"{name}: standard deviation must be positive")
+            if kind in {"lognormal", "gamma"} and mean <= 0:
+                raise ValueError(f"{name}: mean must be positive")
+            if kind == "beta":
+                if not 0 < mean < 1:
+                    raise ValueError(f"{name}: beta mean must be between 0 and 1")
+                if sd ** 2 >= mean * (1 - mean):
+                    raise ValueError(f"{name}: beta standard deviation is impossible")
+        elif kind == "scaled_beta":
+            low, high, mean, sd = values["low"], values["high"], values["mean"], values["sd"]
+            if low >= high or not low < mean < high:
+                raise ValueError(f"{name}: scaled beta mean must be strictly between low and high")
+            if sd <= 0 or sd ** 2 >= (mean - low) * (high - mean):
+                raise ValueError(f"{name}: scaled beta standard deviation is impossible")
+        elif kind == "uniform" and values["low"] >= values["high"]:
+            raise ValueError(f"{name}: uniform low must be below high")
+        lower, upper = d.get("min"), d.get("max")
+        if lower is not None and not np.isfinite(float(lower)):
+            raise ValueError(f"{name}: minimum clamp must be finite")
+        if upper is not None and not np.isfinite(float(upper)):
+            raise ValueError(f"{name}: maximum clamp must be finite")
+        if lower is not None and upper is not None and float(lower) > float(upper):
+            raise ValueError(f"{name}: minimum clamp exceeds maximum clamp")
+
+
 def _draw(rng: np.random.Generator, d: Mapping[str, float], n: int) -> np.ndarray:
     kind = d["dist"]
     if kind == "fixed":
@@ -95,6 +148,12 @@ def _draw(rng: np.random.Generator, d: Mapping[str, float], n: int) -> np.ndarra
     elif kind == "beta":
         a, b = _beta_params(float(d["mean"]), float(d["sd"]))
         arr = rng.beta(a, b, n)
+    elif kind == "scaled_beta":
+        low, high = float(d["low"]), float(d["high"])
+        mean = (float(d["mean"]) - low) / (high - low)
+        sd = float(d["sd"]) / (high - low)
+        a, b = _beta_params(mean, sd)
+        arr = low + (high - low) * rng.beta(a, b, n)
     elif kind == "uniform":
         arr = rng.uniform(float(d["low"]), float(d["high"]), n)
     else:
@@ -107,9 +166,16 @@ def _draw(rng: np.random.Generator, d: Mapping[str, float], n: int) -> np.ndarra
 
 
 def sample_parameters(spec: DistSpec, n: int = 2000, seed: int = 7) -> dict[str, np.ndarray]:
-    """Draw ``n`` correlated-free samples of every parameter, reproducibly."""
-    rng = np.random.default_rng(seed)
-    return {name: _draw(rng, d, n) for name, d in spec.items()}
+    """Draw independent parameter samples reproducibly after validating every specification."""
+    if isinstance(n, bool) or int(n) != n or n < 1:
+        raise ValueError("n must be a positive integer")
+    validate_distribution_spec(spec)
+    rng = np.random.default_rng(int(seed))
+    draws = {name: _draw(rng, d, int(n)) for name, d in spec.items()}
+    for name, values in draws.items():
+        if values.shape != (int(n),) or not np.isfinite(values).all():
+            raise ValueError(f"{name}: sampling produced an invalid parameter vector")
+    return draws
 
 
 def central_value(d: Mapping[str, float]) -> float:
@@ -177,23 +243,46 @@ class PSAResult:
         nmb = self._nmb_stack(wtp)
         return float(nmb.max(axis=0).mean() - nmb.mean(axis=1).max())
 
+    def probability_mcse(self, wtp: float) -> dict[str, float]:
+        """Monte Carlo standard error of each estimated CE probability."""
+        probabilities = self.ce_probability(wtp)
+        n = len(next(iter(self.cost.values())))
+        return {name: float(np.sqrt(p * (1.0 - p) / n))
+                for name, p in probabilities.items()}
+
+    def probability_interval(self, wtp: float) -> dict[str, tuple[float, float]]:
+        """Approximate 95% Monte Carlo interval (sampling error, not parameter uncertainty)."""
+        probabilities = self.ce_probability(wtp)
+        errors = self.probability_mcse(wtp)
+        return {name: (max(0.0, p - 1.96 * errors[name]),
+                       min(1.0, p + 1.96 * errors[name]))
+                for name, p in probabilities.items()}
+
 
 def run_psa(strategies: Sequence[Strategy], spec: DistSpec, n: int = 2000, seed: int = 7) -> PSAResult:
     """Run a probabilistic sensitivity analysis over ``strategies``."""
     if len(strategies) < 2:
         raise ValueError("a PSA needs at least two strategies")
-    if n < 1:
-        raise ValueError("n must be at least 1")
+    if isinstance(n, bool) or int(n) != n or n < 1:
+        raise ValueError("n must be a positive integer")
+    validate_distribution_spec(spec)
     names = [s.name for s in strategies]
     if len(set(names)) != len(names):
         raise ValueError("strategy names must be unique")
     draws = sample_parameters(spec, n=n, seed=seed)
-    return PSAResult(
-        names=tuple(names),
-        draws=draws,
-        cost={s.name: np.asarray(s.cost(draws), dtype=float) for s in strategies},
-        qaly={s.name: np.asarray(s.qaly(draws), dtype=float) for s in strategies},
-    )
+    costs, qalys = {}, {}
+    for strategy in strategies:
+        try:
+            costs[strategy.name] = np.asarray(strategy.cost(draws), dtype=float)
+            qalys[strategy.name] = np.asarray(strategy.qaly(draws), dtype=float)
+        except Exception as exc:
+            raise ValueError(f"{strategy.name}: strategy calculation failed: {exc}") from exc
+        for label, values in (("cost", costs[strategy.name]), ("QALY", qalys[strategy.name])):
+            if values.shape != (int(n),):
+                raise ValueError(f"{strategy.name}: {label} output must contain exactly {int(n)} draws")
+            if not np.isfinite(values).all():
+                raise ValueError(f"{strategy.name}: {label} output contains non-finite values")
+    return PSAResult(names=tuple(names), draws=draws, cost=costs, qaly=qalys)
 
 
 def _nmb_at(strategies: Sequence[Strategy], params: Mapping[str, float],
