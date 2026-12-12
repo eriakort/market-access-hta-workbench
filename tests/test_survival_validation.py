@@ -76,3 +76,26 @@ def test_parameter_sampling_requires_estimable_covariance():
     assert fit.covariance_log_parameters is not None
     with pytest.raises(ValueError, match="draws"):
         sample_fitted_parameters(fit, draws=10)
+
+
+def test_ipd_fit_exports_curve_and_observed_information_covariance():
+    from ma.survival_validation import ipd_fit_to_scenario_curve
+
+    times, events = synthetic_ipd()
+    fit = fit_ipd_survival(times, events, "weibull")
+    payload = ipd_fit_to_scenario_curve(fit)
+    assert payload["curve"]["family"] == "weibull"
+    assert set(payload["curve"]["parameters"]) == {"scale", "shape"}
+    assert np.asarray(payload["parameter_covariance"]).shape == (2, 2)
+    assert payload["covariance_scale"] == "log_parameters"
+    assert payload["fit_statistics"]["events"] == int(events.sum())
+
+
+def test_ipd_fit_export_refuses_unavailable_covariance():
+    from dataclasses import replace
+    from ma.survival_validation import ipd_fit_to_scenario_curve
+
+    times, events = synthetic_ipd()
+    fit = fit_ipd_survival(times, events, "exponential")
+    with pytest.raises(ValueError, match="covariance is unavailable"):
+        ipd_fit_to_scenario_curve(replace(fit, covariance_log_parameters=None))

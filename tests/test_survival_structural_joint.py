@@ -85,3 +85,27 @@ def test_joint_analysis_rejects_pfs_os_incoherent_mean_curves():
             [scenario(tx_os=0.20, tx_pfs=0.10)], draws_per_scenario=100,
             horizon_years=3, cycles_per_year=4,
         )
+
+
+def test_ipd_fit_covariance_payload_runs_through_joint_psa():
+    from ma.survival_validation import fit_ipd_survival, ipd_fit_to_scenario_curve
+
+    rng = np.random.default_rng(99)
+    event_time = rng.exponential(8.0, 400)
+    censor_time = rng.exponential(12.0, 400)
+    observed = np.minimum(event_time, censor_time)
+    events = (event_time <= censor_time).astype(int)
+    fit = fit_ipd_survival(observed, events, "exponential")
+    transferred = ipd_fit_to_scenario_curve(fit)
+    item = scenario()
+    item["treatment_os"] = transferred["curve"]
+    item["parameter_covariance"] = {
+        "treatment_os": transferred["parameter_covariance"]
+    }
+    result = run_joint_survival_uncertainty(
+        arm("Treatment", 0.08, 0.16), arm("Comparator", 0.10, 0.20),
+        [item], draws_per_scenario=100, seed=19,
+        horizon_years=3, cycles_per_year=4,
+    )
+    assert result.total_accepted_draws == 100
+    assert np.isfinite(result.expected_incremental_nmb)

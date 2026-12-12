@@ -185,3 +185,45 @@ def sample_fitted_parameters(fit: IPDSurvivalFit, *, draws: int = 1000,
     rng = np.random.default_rng(int(seed))
     return rng.multivariate_normal(means, np.asarray(fit.covariance_log_parameters),
                                    size=int(draws), check_valid="raise")
+
+
+def ipd_fit_to_scenario_curve(fit: IPDSurvivalFit) -> dict:
+    """Return a curve specification and covariance payload for joint PSM PSA.
+
+    The covariance is the observed-information covariance on log parameters,
+    ordered as required by the nested uncertainty engine. This helper refuses
+    to fabricate uncertainty when the Hessian was not estimable.
+    """
+    if not isinstance(fit, IPDSurvivalFit):
+        raise TypeError("fit must be an IPDSurvivalFit")
+    if fit.family not in {"exponential", "weibull"}:
+        raise ValueError("IPD scenario transfer supports exponential and Weibull fits only")
+    if fit.covariance_log_parameters is None:
+        raise ValueError("observed-information covariance is unavailable for this fit")
+    expected_names = ("log_rate",) if fit.family == "exponential" else ("log_scale", "log_shape")
+    if tuple(fit.parameter_names) != expected_names:
+        raise ValueError("fit parameter order does not match the supported covariance schema")
+    matrix = np.asarray(fit.covariance_log_parameters, dtype=float)
+    expected_shape = (len(expected_names), len(expected_names))
+    if matrix.shape != expected_shape or not np.isfinite(matrix).all():
+        raise ValueError("fit covariance has invalid dimensions or non-finite values")
+    if not np.allclose(matrix, matrix.T, atol=1e-10):
+        raise ValueError("fit covariance must be symmetric")
+    if np.min(np.linalg.eigvalsh(matrix)) <= 0:
+        raise ValueError("fit covariance must be positive definite")
+    return {
+        "curve": {
+            "family": fit.family,
+            "parameters": {key: float(value) for key, value in fit.parameters.items()},
+        },
+        "parameter_covariance": matrix.tolist(),
+        "covariance_scale": "log_parameters",
+        "source": "right-censored IPD maximum-likelihood fit; observed-information covariance",
+        "fit_statistics": {
+            "log_likelihood": float(fit.log_likelihood),
+            "aic": float(fit.aic),
+            "bic": float(fit.bic),
+            "n": int(fit.n),
+            "events": int(fit.events),
+        },
+    }
