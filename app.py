@@ -674,11 +674,12 @@ from ma.pages import academy as academy_page
 from ma.pages import projects as projects_page
 from ma.pages import partitioned_survival as partitioned_survival_page
 from ma.pages import external_survival_validation as external_survival_validation_page
+from ma.pages import competing_risks as competing_risks_page
 from ma.pages import survival_estimands as survival_estimands_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "academy", "training", "entrylevel", "bigprojects", "progress", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "partitioned_survival", "external_survival_validation", "survival_estimands", "audit", "evidence", "rwe", "submission", "country_access", "bim",
+    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "partitioned_survival", "external_survival_validation", "competing_risks", "survival_estimands", "audit", "evidence", "rwe", "submission", "country_access", "bim",
                  "forecast", "erp", "launch", "portfolio_scenario"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "jca_planner", "itc", "synthesis"]),
@@ -701,6 +702,7 @@ MODULE_LABELS = {
     "markov": "Markov cohort model",
     "partitioned_survival": "Oncology partitioned survival",
     "external_survival_validation": "External survival validation",
+    "competing_risks": "Competing-risks analysis",
     "survival_estimands": "RMST & survival estimands",
     "audit": "Model audit",
     "evidence": "Evidence synthesis",
@@ -2133,6 +2135,9 @@ elif module == "partitioned_survival":
 
 elif module == "external_survival_validation":
     external_survival_validation_page.render()
+
+elif module == "competing_risks":
+    competing_risks_page.render()
 
 elif module == "survival_estimands":
     survival_estimands_page.render()
