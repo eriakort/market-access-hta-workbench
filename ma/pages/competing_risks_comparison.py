@@ -33,9 +33,12 @@ def render():
         required = {"arm", "follow_up_years", "event_type"}
         if not required.issubset(frame.columns):
             raise ValueError("CSV must contain arm, follow_up_years and event_type columns.")
-        frame = frame.dropna(subset=["arm"]).copy()
+        if frame["arm"].isna().any():
+            raise ValueError("arm labels cannot be missing.")
         frame["arm"] = frame["arm"].astype(str).str.strip()
-        arms = sorted(x for x in frame["arm"].unique() if x)
+        if (frame["arm"] == "").any():
+            raise ValueError("arm labels cannot be empty.")
+        arms = sorted(frame["arm"].unique())
         if len(arms) != 2:
             raise ValueError("The dataset must contain exactly two non-empty arm labels.")
         frame["follow_up_years"] = pd.to_numeric(frame["follow_up_years"], errors="raise")
