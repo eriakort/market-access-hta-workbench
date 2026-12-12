@@ -128,11 +128,6 @@ def render():
         "psm_ctrl_drug", "psm_ctrl_admin", "psm_ctrl_pfs_cost", "psm_ctrl_prog_cost", "psm_ctrl_pfs_utility", "psm_ctrl_prog_utility",
         "psm_psa_cv", "psm_psa_n", "psm_psa_seed",
     ]
-    render_workspace_manager(
-        "partitioned_survival", collect_workspace_inputs(workspace_keys), "psm",
-        title="Saved partitioned-survival workspaces",
-    )
-
     section_title(2, "Probabilistic sensitivity analysis",
                  "Propagate parametric survival-curve coefficient uncertainty through the economic model.")
     st.caption(
@@ -144,6 +139,11 @@ def render():
     parameter_cv = psa_cols[0].slider("Curve-parameter CV (%)", 0, 75, 10, 5, key="psm_psa_cv") / 100
     simulations = psa_cols[1].select_slider("PSA draws", [100, 250, 500, 1000, 2000], value=500, key="psm_psa_n")
     seed = psa_cols[2].number_input("PSA seed", 0, 4_294_967_295, 2026, step=1, key="psm_psa_seed")
+    render_workspace_manager(
+        "partitioned_survival", collect_workspace_inputs(workspace_keys), "psm",
+        title="Saved partitioned-survival workspaces",
+    )
+
     if st.button("Run partitioned-survival PSA", key="psm_run_psa"):
         try:
             psa = run_partitioned_survival_psa(
