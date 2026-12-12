@@ -123,3 +123,8 @@ All four modelling screens—CEA, Markov, PSA and BIM—support named, versioned
 ### Model validation and probabilistic uncertainty
 
 The PSA engine validates parameter distributions and simulated outputs, uses explicit uncertainty assumptions (rather than fixed draws), reports Monte Carlo precision, and records the random seed. Markov model inputs include additional integrity checks. Teaching distributions remain illustrative and require evidence-based replacement and correlation assessment before HTA submission. See [model validation and PSA documentation](docs/model-validation-and-psa.md).
+
+
+## Oncology partitioned survival model
+
+The Analyse navigation now includes an interactive oncology partitioned-survival cost-effectiveness model. It derives progression-free, progressed-disease and dead occupancy from PFS and OS curves, models time on treatment separately, supports exponential/Weibull/Gompertz/lognormal curves, and calculates discounted costs, QALYs, ICER and incremental NMB. A digitised-KM coordinate calibration utility is included with explicit methodological caveats. This is a deterministic teaching model; it does not yet propagate parameter or model-selection uncertainty. See [partitioned-survival model documentation](docs/partitioned-survival-model.md).
