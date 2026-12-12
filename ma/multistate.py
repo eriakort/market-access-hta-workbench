@@ -204,3 +204,132 @@ def run_multistate_model(
         undiscounted_qalys=undiscounted_qalys,
         transition_cost=transition_cost_total, warnings=warnings,
     )
+
+
+
+@dataclass(frozen=True)
+class MultiStatePSAResult:
+    incremental_cost: np.ndarray
+    incremental_qalys: np.ndarray
+    incremental_nmb: np.ndarray
+    probability_cost_effective: float
+    cost_interval: tuple[float, float]
+    qaly_interval: tuple[float, float]
+    nmb_interval: tuple[float, float]
+    treatment_cost: np.ndarray
+    comparator_cost: np.ndarray
+    treatment_qalys: np.ndarray
+    comparator_qalys: np.ndarray
+    simulations: int
+    seed: int
+    willingness_to_pay: float
+
+
+def _sample_generator(rng, generator, coefficient_of_variation):
+    """Sample positive off-diagonal intensities from moment-matched lognormals."""
+    q = np.asarray(generator, dtype=float)
+    cv = np.asarray(coefficient_of_variation, dtype=float)
+    n = q.shape[0]
+    if cv.shape != (n, n) or not np.all(np.isfinite(cv)) or np.any(cv < 0):
+        raise ValueError("Transition-intensity CV matrix must be finite, non-negative and match the generator.")
+    if np.any(np.diag(cv) != 0):
+        raise ValueError("Transition-intensity CV matrix diagonal must be zero.")
+    sampled = np.zeros((n, n), dtype=float)
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                continue
+            mean = q[i, j]
+            variation = cv[i, j]
+            if mean <= 0:
+                if variation != 0:
+                    raise ValueError("Structural-zero transition intensities must have zero CV.")
+                sampled[i, j] = 0.0
+            elif variation == 0:
+                sampled[i, j] = mean
+            else:
+                sigma2 = math.log1p(variation ** 2)
+                sampled[i, j] = rng.lognormal(math.log(mean) - sigma2 / 2.0, math.sqrt(sigma2))
+        sampled[i, i] = -float(np.sum(sampled[i]))
+    return sampled
+
+
+def run_multistate_psa(
+    states,
+    treatment_generator,
+    comparator_generator,
+    initial_distribution,
+    state_costs,
+    state_utilities,
+    treatment_transition_costs=None,
+    comparator_transition_costs=None,
+    *,
+    treatment_intensity_cv=None,
+    comparator_intensity_cv=None,
+    horizon_years=10.0,
+    cycle_years=1.0 / 12.0,
+    cost_discount_rate=0.035,
+    utility_discount_rate=0.035,
+    willingness_to_pay=30000.0,
+    simulations=1000,
+    seed=2026,
+) -> MultiStatePSAResult:
+    """Compare two multi-state strategies with PSA on transition intensities.
+
+    Each positive off-diagonal intensity is sampled independently from a
+    moment-matched lognormal distribution. Structural-zero transitions remain
+    zero; row diagonals are recalculated to preserve valid generator matrices.
+    State rewards and transition costs are held fixed in this PSA.
+    """
+    names = tuple(str(s).strip() for s in states)
+    n = len(names)
+    tq = _validate_generator(treatment_generator, n)
+    cq = _validate_generator(comparator_generator, n)
+    tcv = np.zeros((n, n)) if treatment_intensity_cv is None else np.asarray(treatment_intensity_cv, dtype=float)
+    ccv = np.zeros((n, n)) if comparator_intensity_cv is None else np.asarray(comparator_intensity_cv, dtype=float)
+    # Validate CV matrices before starting a potentially expensive simulation.
+    _sample_generator(np.random.default_rng(seed), tq, tcv)
+    _sample_generator(np.random.default_rng(seed + 1), cq, ccv)
+    if not isinstance(simulations, (int, np.integer)) or isinstance(simulations, bool) or not 100 <= simulations <= 10000:
+        raise ValueError("PSA simulations must be an integer between 100 and 10,000.")
+    if not math.isfinite(willingness_to_pay) or willingness_to_pay < 0:
+        raise ValueError("Willingness-to-pay must be finite and non-negative.")
+    rng = np.random.default_rng(seed)
+    tc_t = np.zeros((n, n)) if treatment_transition_costs is None else treatment_transition_costs
+    tc_c = np.zeros((n, n)) if comparator_transition_costs is None else comparator_transition_costs
+    t_cost, c_cost, t_qaly, c_qaly = [], [], [], []
+    for _ in range(simulations):
+        t_draw = _sample_generator(rng, tq, tcv)
+        c_draw = _sample_generator(rng, cq, ccv)
+        tr = run_multistate_model(
+            names, t_draw, initial_distribution, state_costs, state_utilities,
+            transition_costs=tc_t, horizon_years=horizon_years, cycle_years=cycle_years,
+            cost_discount_rate=cost_discount_rate, utility_discount_rate=utility_discount_rate,
+        )
+        cr = run_multistate_model(
+            names, c_draw, initial_distribution, state_costs, state_utilities,
+            transition_costs=tc_c, horizon_years=horizon_years, cycle_years=cycle_years,
+            cost_discount_rate=cost_discount_rate, utility_discount_rate=utility_discount_rate,
+        )
+        t_cost.append(tr.discounted_cost)
+        c_cost.append(cr.discounted_cost)
+        t_qaly.append(tr.discounted_qalys)
+        c_qaly.append(cr.discounted_qalys)
+    t_cost = np.asarray(t_cost)
+    c_cost = np.asarray(c_cost)
+    t_qaly = np.asarray(t_qaly)
+    c_qaly = np.asarray(c_qaly)
+    dc = t_cost - c_cost
+    dq = t_qaly - c_qaly
+    dnmb = willingness_to_pay * dq - dc
+    return MultiStatePSAResult(
+        incremental_cost=dc, incremental_qalys=dq, incremental_nmb=dnmb,
+        probability_cost_effective=float(np.mean(dnmb > 0)),
+        cost_interval=tuple(float(x) for x in np.percentile(dc, [2.5, 97.5])),
+        qaly_interval=tuple(float(x) for x in np.percentile(dq, [2.5, 97.5])),
+        nmb_interval=tuple(float(x) for x in np.percentile(dnmb, [2.5, 97.5])),
+        treatment_cost=t_cost, comparator_cost=c_cost,
+        treatment_qalys=t_qaly, comparator_qalys=c_qaly,
+        simulations=int(simulations), seed=int(seed),
+        willingness_to_pay=float(willingness_to_pay),
+    )
