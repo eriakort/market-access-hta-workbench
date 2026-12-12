@@ -163,3 +163,6 @@ structural assumptions remain fixed. See
 ### Joint oncology survival uncertainty
 
 The oncology PSM can combine explicit model-family scenario weights with within-scenario correlated log-parameter draws for exponential and Weibull OS/PFS curves. It reports weighted economic outcomes and NMB simulation percentiles while keeping non-survival assumptions fixed; see [joint survival uncertainty documentation](docs/joint-survival-uncertainty.md) for covariance requirements and limitations.
+
+
+The oncology PSM also transfers exponential/Weibull censored-IPD fits and observed-information covariance directly into structural scenarios for joint PSA; see [advanced survival validation](docs/advanced-survival-validation.md).
