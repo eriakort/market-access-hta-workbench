@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from ma.multistate import run_multistate_model, run_multistate_psa
+from ma.multistate_estimation import estimate_transition_intensities
 from ma.ui import page_header, section_title
 
 
@@ -25,6 +26,48 @@ def render():
         "Define health states, transition intensities, state rewards and one-off transition costs. "
         "The engine uses a continuous-time generator and uniformization to derive cycle probabilities.",
     )
+    with st.expander("Estimate transition intensities from observed IPD", expanded=False):
+        st.write(
+            "Upload one row per at-risk spell, ending at the first transition out of the origin state or censoring. "
+            "The estimator fits constant cause-specific intensities and produces a generator matrix for review."
+        )
+        uploaded = st.file_uploader(
+            "De-identified multi-state spell data (CSV)",
+            type=["csv"], key="multistate_ipd_upload",
+        )
+        estimate_states = st.text_input(
+            "State list for estimation (comma-separated)",
+            "Stable, Progressed, Dead", key="multistate_estimation_states",
+        )
+        confidence = st.selectbox("Transition interval confidence level", [0.90, 0.95, 0.99], index=1,
+                                  key="multistate_estimation_confidence")
+        if uploaded is not None:
+            try:
+                if uploaded.size > 2 * 1024 * 1024:
+                    raise ValueError("CSV upload must not exceed 2 MB.")
+                ipd = pd.read_csv(uploaded)
+                if len(ipd) > 100000:
+                    raise ValueError("CSV must contain no more than 100,000 at-risk spells.")
+                state_names = [x.strip() for x in estimate_states.split(",")]
+                fit = estimate_transition_intensities(ipd, states=state_names, confidence_level=float(confidence))
+                st.success(
+                    f"Estimated {fit.n_events:,} transitions across {fit.n_spells:,} spells "
+                    f"({fit.total_person_years:,.2f} person-years)."
+                )
+                st.dataframe(fit.table, hide_index=True, use_container_width=True)
+                st.code(json.dumps(fit.generator.tolist(), indent=2), language="json")
+                st.download_button(
+                    "Download estimated generator matrix",
+                    data=json.dumps({"states": list(fit.states), "generator": fit.generator.tolist(),
+                                     "log_likelihood": fit.log_likelihood}, indent=2),
+                    file_name="estimated_transition_generator.json",
+                    mime="application/json",
+                )
+                for warning in fit.warnings:
+                    st.warning(warning)
+            except (ValueError, TypeError, pd.errors.ParserError) as exc:
+                st.error(f"Transition estimation could not run: {exc}")
+
     section_title(1, "Disease states and transition intensities")
     states_raw = st.text_input("State names (comma-separated)", "Stable, Progressed, Dead")
     try:
