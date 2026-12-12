@@ -49,6 +49,14 @@ class State:
     note: str = ""
     dead: bool = False
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("state name must be a non-empty string")
+        if not np.isfinite(float(self.cost)):
+            raise ValueError(f"{self.name}: state cost must be finite")
+        if not np.isfinite(float(self.utility)) or float(self.utility) > 1.0:
+            raise ValueError(f"{self.name}: utility must be finite and no greater than 1")
+
 
 def validate_transition(matrix: Sequence[Sequence[float]], tol: float = 1e-6) -> np.ndarray:
     """Check a transition matrix and return it as a float array.
@@ -79,6 +87,8 @@ def validate_cohort(start: Sequence[float], n_states: int, tol: float = 1e-6) ->
     s = np.asarray(start, dtype=float)
     if s.shape != (n_states,):
         raise ValueError(f"starting distribution must have {n_states} entries, got {s.shape}")
+    if not np.isfinite(s).all():
+        raise ValueError("starting distribution contains a non-finite share")
     if (s < -tol).any():
         raise ValueError("starting distribution contains a negative share")
     total = s.sum()
@@ -104,15 +114,19 @@ class MarkovModel:
         n = len(self.states)
         if n < 2:
             raise ValueError("a Markov model needs at least two states")
+        if len({state.name for state in self.states}) != n:
+            raise ValueError("Markov state names must be unique")
+        if isinstance(self.cycles, bool) or not isinstance(self.cycles, (int, np.integer)) or self.cycles < 1:
+            raise ValueError("cycles must be a positive integer")
         m = validate_transition(self.transition)
         if m.shape != (n, n):
             raise ValueError(f"transition matrix must be {n}x{n} for {n} states, got {m.shape}")
         if self.cycles < 1:
             raise ValueError("cycles must be at least 1")
-        if self.cycle_length <= 0:
-            raise ValueError("cycle_length must be positive")
-        if not 0 <= self.discount_rate < 1:
-            raise ValueError("discount_rate must be between 0 and 1")
+        if not np.isfinite(float(self.cycle_length)) or self.cycle_length <= 0:
+            raise ValueError("cycle_length must be finite and positive")
+        if not np.isfinite(float(self.discount_rate)) or not 0 <= self.discount_rate < 1:
+            raise ValueError("discount_rate must be finite and between 0 and 1")
         for i, state in enumerate(self.states):
             if state.dead and not np.isclose(m[i, i], 1.0):
                 raise ValueError(
@@ -357,6 +371,10 @@ class Comparison:
     treatment: CohortResult
     control: CohortResult
     threshold: float = 30_000.0
+
+    def __post_init__(self) -> None:
+        if not np.isfinite(float(self.threshold)) or self.threshold < 0:
+            raise ValueError("willingness-to-pay threshold must be finite and non-negative")
 
     @property
     def incremental_cost(self) -> float:
