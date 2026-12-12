@@ -29,3 +29,21 @@ Use only de-identified data, confirm time origin and event definition, inspect
 data quality and censoring patterns, and validate extrapolations against
 external evidence, clinical expert judgement and observed long-term outcomes.
 Do not treat the best AIC model as automatically suitable for an HTA submission.
+
+
+## Transfer IPD fits into joint PSM uncertainty
+
+After fitting a de-identified IPD dataset, select the exponential or Weibull fit
+and a target curve (intervention/comparator OS/PFS). The transfer action writes
+the fitted family and parameters plus the observed-information covariance into
+the first structural scenario's `parameter_covariance` map. Repeat with
+appropriate datasets for other curves as needed. Review the generated scenario
+JSON before running joint parameter and structural uncertainty.
+
+The covariance is on the natural-log parameter scale and is conditional on the
+fitted likelihood family. Exponential matrices use `[log(rate)]`; Weibull
+matrices use `[log(scale), log(shape)]`. A fit without an estimable,
+positive-definite observed-information covariance cannot be transferred into
+joint PSA. The transfer does not prove that the IPD population or endpoint is
+appropriate for the selected economic model curve; this requires clinical
+assessment and documented evidence provenance.
