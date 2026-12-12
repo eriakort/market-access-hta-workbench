@@ -15,6 +15,12 @@ The multi-state engine models a cohort moving among mutually exclusive health st
 
 The engine reports the transition matrix, state occupancy at every cycle, accumulated state-years, discounted and undiscounted costs/QALYs, and transition costs. State rewards use average start/end occupancy (half-cycle convention); transition costs use expected off-diagonal end-of-cycle flows. Discounting uses cycle-midpoint timing.
 
+## Comparative transition-intensity PSA
+
+The comparative PSA samples treatment and comparator off-diagonal transition intensities independently from moment-matched lognormal distributions. Users specify a coefficient-of-variation (CV) matrix for each strategy. A zero CV fixes an intensity at its mean; a zero mean is a structural-zero transition and must have zero CV. Each sampled generator's diagonal is recalculated as the negative sum of its sampled outgoing intensities, preserving a valid generator.
+
+The PSA returns simulation draws for incremental costs, QALYs and net monetary benefit (NMB), percentile simulation intervals, and the proportion of draws with positive incremental NMB at the selected willingness-to-pay threshold. It supports 100–10,000 draws and a reproducible random seed.
+
 ## Limitations
 
-This is a cohort model with constant transition intensities. It does not fit intensities from IPD, represent patient heterogeneity, estimate history-dependent transition effects unless users add tunnel states, or propagate parameter uncertainty. Transition costs are expected cohort flows, not a microsimulation of individual events. The output is a transparent teaching and scenario-analysis engine, not a validated submission model. Validate structure, parameter sources and implementation independently before decision use.
+This is a cohort model with constant transition intensities. It does not fit intensities from IPD, represent patient heterogeneity, estimate history-dependent transition effects unless users add tunnel states, or propagate uncertainty in state costs, utilities, transition costs, initial shares, or discount rates. Transition intensities are sampled independently within each arm; cross-transition and cross-arm correlation are not represented. PSA intervals are simulation intervals conditional on the specified distributions and model structures, not confidence or credible intervals. Structural uncertainty is not addressed by this PSA. Transition costs are expected cohort flows, not a microsimulation of individual events. The output is a transparent teaching and scenario-analysis engine, not a validated submission model. Validate structure, parameter sources and implementation independently before decision use.
