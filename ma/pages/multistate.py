@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from ma.multistate import run_multistate_model, run_multistate_psa
+from ma.multistate import run_multistate_model, run_multistate_psa, run_multistate_empirical_psa
 from ma.multistate_estimation import estimate_transition_intensities
 from ma.multistate_bootstrap import bootstrap_transition_intensities
 from ma.ui import page_header, section_title
@@ -166,6 +166,27 @@ def render():
         wtp = p2.number_input("Willingness to pay per QALY", min_value=0.0, value=30000.0, step=5000.0)
         psa_seed = p3.number_input("Random seed", min_value=0, max_value=2147483647, value=2026, step=1)
 
+    st.markdown("**Empirical patient-bootstrap PSA**")
+    st.caption(
+        "Upload the JSON exports from patient-level bootstrap estimation for both arms. "
+        "This uses the empirical joint transition-intensity draws rather than independent lognormal CV assumptions."
+    )
+    emp1, emp2 = st.columns(2)
+    treatment_bootstrap_file = emp1.file_uploader(
+        "Treatment-arm bootstrap generator JSON", type=["json"], key="multistate_empirical_treatment_upload"
+    )
+    comparator_bootstrap_file = emp2.file_uploader(
+        "Comparator-arm bootstrap generator JSON", type=["json"], key="multistate_empirical_comparator_upload"
+    )
+    empirical_draws = st.number_input(
+        "Empirical PSA simulations", min_value=100, max_value=10000, value=1000, step=100,
+        key="multistate_empirical_psa_draws"
+    )
+    empirical_seed = st.number_input(
+        "Empirical PSA seed", min_value=0, max_value=2147483647, value=2026, step=1,
+        key="multistate_empirical_psa_seed"
+    )
+
     if st.button("Run multi-state model", type="primary"):
         try:
             result = run_multistate_model(
@@ -260,4 +281,70 @@ def render():
             "independently from moment-matched lognormal distributions; structural-zero transitions remain "
             "zero. State costs, utilities, transition costs and cross-transition correlations are fixed. "
             "This is parameter uncertainty conditional on the specified model structures, not structural uncertainty."
+        )
+
+    if treatment_bootstrap_file is not None and comparator_bootstrap_file is not None:
+        if st.button("Run empirical patient-bootstrap economic PSA", type="primary",
+                     key="run_multistate_empirical_psa"):
+            try:
+                treatment_payload = json.loads(treatment_bootstrap_file.getvalue().decode("utf-8"))
+                comparator_payload = json.loads(comparator_bootstrap_file.getvalue().decode("utf-8"))
+                if treatment_payload.get("states") != states or comparator_payload.get("states") != states:
+                    raise ValueError("Both bootstrap exports must use exactly the current state names and order.")
+                empirical = run_multistate_empirical_psa(
+                    states,
+                    np.asarray(treatment_payload["generator_draws"], dtype=float),
+                    np.asarray(comparator_payload["generator_draws"], dtype=float),
+                    _csv_numbers(initial_raw, "Initial shares"),
+                    _csv_numbers(costs_raw, "State costs"),
+                    _csv_numbers(utilities_raw, "State utilities"),
+                    np.asarray(json.loads(transition_raw), dtype=float), None,
+                    horizon_years=float(horizon), cycle_years=float(cycle),
+                    cost_discount_rate=float(discount), utility_discount_rate=float(discount),
+                    willingness_to_pay=float(wtp) if run_psa else 30000.0,
+                    simulations=int(empirical_draws), seed=int(empirical_seed),
+                )
+                st.session_state["multistate_empirical_psa"] = {
+                    "incremental_cost": empirical.incremental_cost.tolist(),
+                    "incremental_qalys": empirical.incremental_qalys.tolist(),
+                    "incremental_nmb": empirical.incremental_nmb.tolist(),
+                    "probability": empirical.probability_cost_effective,
+                    "cost_interval": list(empirical.cost_interval),
+                    "qaly_interval": list(empirical.qaly_interval),
+                    "nmb_interval": list(empirical.nmb_interval),
+                    "simulations": empirical.simulations, "seed": empirical.seed,
+                    "wtp": empirical.willingness_to_pay,
+                    "treatment_source_draws": empirical.treatment_source_draws,
+                    "comparator_source_draws": empirical.comparator_source_draws,
+                }
+            except (ValueError, TypeError, KeyError, UnicodeDecodeError, json.JSONDecodeError,
+                    ArithmeticError) as exc:
+                st.error(f"Empirical bootstrap PSA could not run: {exc}")
+
+    empirical_saved = st.session_state.get("multistate_empirical_psa")
+    if empirical_saved:
+        section_title(7, "Empirical patient-bootstrap economic PSA")
+        st.caption(
+            f"{empirical_saved['simulations']:,} economic simulations · seed {empirical_saved['seed']} · "
+            f"{empirical_saved['treatment_source_draws']:,} treatment and "
+            f"{empirical_saved['comparator_source_draws']:,} comparator source draws"
+        )
+        e1, e2, e3 = st.columns(3)
+        e1.metric("Probability cost-effective", f"{empirical_saved['probability']:.1%}")
+        e2.metric("Incremental cost 95% simulation interval",
+                  f"{empirical_saved['cost_interval'][0]:,.0f} to {empirical_saved['cost_interval'][1]:,.0f}")
+        e3.metric("Incremental QALY 95% simulation interval",
+                  f"{empirical_saved['qaly_interval'][0]:.3f} to {empirical_saved['qaly_interval'][1]:.3f}")
+        st.metric("Incremental NMB 95% simulation interval",
+                  f"{empirical_saved['nmb_interval'][0]:,.0f} to {empirical_saved['nmb_interval'][1]:,.0f}")
+        st.scatter_chart(pd.DataFrame({
+            "Incremental costs": empirical_saved["incremental_cost"],
+            "Incremental QALYs": empirical_saved["incremental_qalys"],
+        }), x="Incremental QALYs", y="Incremental costs")
+        st.warning(
+            "The economic PSA resamples empirical patient-bootstrap generator matrices independently "
+            "within treatment and comparator arms. This preserves within-arm dependence among transition "
+            "intensities represented in the empirical draws, but does not model cross-arm pairing or "
+            "uncertainty in costs, utilities, transition costs, initial shares or discount rates. "
+            "Results remain conditional on the fitted constant-intensity cohort model and source populations."
         )
