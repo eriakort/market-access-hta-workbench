@@ -13,31 +13,33 @@ from ma.ui import page_header, section_title, tile_html
 
 def _curve_editor(label, prefix, defaults):
     st.markdown(f"**{label}**")
+    def default_at(index, fallback):
+        return defaults[index] if len(defaults) > index else fallback
     family = st.selectbox(
         f"{label} distribution", CURVE_FAMILIES,
         index=CURVE_FAMILIES.index(defaults[0]), key=f"{prefix}_family",
     )
     if family == "exponential":
         rate = st.number_input("Annual hazard rate", min_value=0.001, max_value=5.0,
-                               value=float(defaults[1]), step=0.01, key=f"{prefix}_rate")
+                               value=float(default_at(1, 0.1)), step=0.01, key=f"{prefix}_rate")
         params = {"rate": rate}
     elif family == "weibull":
         scale = st.number_input("Weibull scale (years)", min_value=0.05, max_value=100.0,
-                                value=float(defaults[1]), key=f"{prefix}_scale")
+                                value=float(default_at(1, 5.0)), key=f"{prefix}_scale")
         shape = st.number_input("Weibull shape", min_value=0.05, max_value=10.0,
-                                value=float(defaults[2]), key=f"{prefix}_shape")
+                                value=float(default_at(2, 1.0)), key=f"{prefix}_shape")
         params = {"scale": scale, "shape": shape}
     elif family == "gompertz":
         rate = st.number_input("Initial hazard rate", min_value=0.001, max_value=5.0,
                                value=float(defaults[1]), step=0.01, key=f"{prefix}_rate")
         trend = st.number_input("Hazard trend per year", min_value=-1.0, max_value=1.0,
-                                value=float(defaults[2]), step=0.01, key=f"{prefix}_trend")
+                                value=float(default_at(2, 0.05)), step=0.01, key=f"{prefix}_trend")
         params = {"rate": rate, "trend": trend}
     else:
         mu = st.number_input("Log-time mean (mu)", min_value=-5.0, max_value=5.0,
-                             value=float(defaults[1]), step=0.1, key=f"{prefix}_mu")
+                             value=float(default_at(1, 1.5)), step=0.1, key=f"{prefix}_mu")
         sigma = st.number_input("Log-time SD (sigma)", min_value=0.05, max_value=5.0,
-                                value=float(defaults[2]), step=0.05, key=f"{prefix}_sigma")
+                                value=float(default_at(2, 0.7)), step=0.05, key=f"{prefix}_sigma")
         params = {"mu": mu, "sigma": sigma}
     return SurvivalCurve(family, params)
 
@@ -128,8 +130,8 @@ def render():
     )
     years = np.arange(result.cycles + 1, dtype=float) / cycles
     fig = go.Figure()
-    for arm, colour, dash in [
-        (result.treatment, None, "solid"), (result.comparator, None, "dash")
+    for arm, dash in [
+        (result.treatment, "solid"), (result.comparator, "dash")
     ]:
         fig.add_trace(go.Scatter(x=years, y=arm.os_curve, mode="lines",
                                  name=f"{arm.name} OS", line={"dash": dash}))
