@@ -133,3 +133,14 @@ The Analyse navigation now includes an interactive oncology partitioned-survival
 ## Oncology partitioned-survival modelling
 
 The Analyse navigation includes a partitioned-survival cost-effectiveness model with exponential, Weibull, Gompertz and lognormal OS/PFS/ToT curves, digitised KM coordinate calibration, state-based costs and utilities, and discounted life-year/QALY/ICER/NMB outputs. It supports account-owned saved scenarios and an optional parameter-only survival PSA with reproducible draws and explicit invalid-draw reporting. The PSA is exploratory: it does not estimate joint covariance, model-family uncertainty or structural uncertainty. See [docs/partitioned-survival-model.md](docs/partitioned-survival-model.md).
+
+
+## Advanced survival fitting and validation
+
+The oncology partitioned-survival module now supports de-identified right-censored
+IPD fitting for exponential and Weibull models, optional delayed entry, likelihood
+and AIC/BIC comparison, and correlated log-parameter uncertainty draws when the
+observed information is estimable. A CSV upload interface exposes this workflow.
+These are conditional model diagnostics—not proof of extrapolation validity or
+a substitute for external validation. See
+[advanced survival validation](docs/advanced-survival-validation.md).
