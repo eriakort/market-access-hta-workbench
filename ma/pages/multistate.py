@@ -287,6 +287,8 @@ def render():
         if st.button("Run empirical patient-bootstrap economic PSA", type="primary",
                      key="run_multistate_empirical_psa"):
             try:
+                if treatment_bootstrap_file.size > 2 * 1024 * 1024 or comparator_bootstrap_file.size > 2 * 1024 * 1024:
+                    raise ValueError("Each bootstrap JSON upload must not exceed 2 MB.")
                 treatment_payload = json.loads(treatment_bootstrap_file.getvalue().decode("utf-8"))
                 comparator_payload = json.loads(comparator_bootstrap_file.getvalue().decode("utf-8"))
                 if treatment_payload.get("states") != states or comparator_payload.get("states") != states:
