@@ -24,3 +24,8 @@ The PSA returns simulation draws for incremental costs, QALYs and net monetary b
 ## Limitations
 
 This is a cohort model with constant transition intensities. It does not fit intensities from IPD, represent patient heterogeneity, estimate history-dependent transition effects unless users add tunnel states, or propagate uncertainty in state costs, utilities, transition costs, initial shares, or discount rates. Transition intensities are sampled independently within each arm; cross-transition and cross-arm correlation are not represented. PSA intervals are simulation intervals conditional on the specified distributions and model structures, not confidence or credible intervals. Structural uncertainty is not addressed by this PSA. Transition costs are expected cohort flows, not a microsimulation of individual events. The output is a transparent teaching and scenario-analysis engine, not a validated submission model. Validate structure, parameter sources and implementation independently before decision use.
+
+
+## Covariate-adjusted multi-state transition regression
+
+The multi-state workbench can fit transition-specific exponential proportional-intensity regressions from patient-level at-risk spells. Select complete numeric covariate columns; the model reports hazard ratios, patient-cluster sandwich standard errors and a generator evaluated at mean covariates. See [the methods and limitations](docs/multistate-covariate-regression.md). This is exploratory decision support, not a validated submission model.
