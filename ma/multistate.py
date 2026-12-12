@@ -168,6 +168,7 @@ def run_multistate_model(
     discounted_state_cost = 0.0
     discounted_qalys = 0.0
     transition_cost_total = 0.0
+    discounted_transition_cost = 0.0
     for c in range(cycles):
         start = occupancy[c]
         end = start @ transition
@@ -187,7 +188,8 @@ def run_multistate_model(
         discounted_state_cost += period_cost * cost_factor
         discounted_qalys += period_qaly * qaly_factor
         transition_cost_total += period_transition_cost
-    total_cost = discounted_state_cost + transition_cost_total
+        discounted_transition_cost += period_transition_cost * cost_factor
+    total_cost = discounted_state_cost + discounted_transition_cost
     warnings = (
         "Transition intensities are assumed constant within each cycle and over the model horizon.",
         "The half-cycle convention uses average start/end state occupancy; transition costs are applied to expected end-of-cycle flows.",
