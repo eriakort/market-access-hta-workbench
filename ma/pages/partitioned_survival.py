@@ -6,8 +6,9 @@ import streamlit as st
 
 from ma.partitioned_survival import (
     CURVE_FAMILIES, ArmInputs, SurvivalCurve, fit_parametric_curve,
-    run_partitioned_survival,
+    run_partitioned_survival, run_partitioned_survival_psa,
 )
+from ma.pages.model_workspace_ui import apply_pending_workspace, collect_workspace_inputs, render_workspace_manager
 from ma.ui import page_header, section_title, tile_html
 
 
@@ -71,6 +72,7 @@ def _arm_editor(name, prefix, os_defaults, pfs_defaults, tot_defaults, cost_defa
 
 
 def render():
+    apply_pending_workspace("psm")
     page_header(
         "Analyse · Oncology partitioned survival",
         "Partitioned survival cost-effectiveness model",
@@ -113,7 +115,80 @@ def render():
         st.error(f"Model inputs need attention: {exc}")
         return
 
-    section_title(1, "Base-case results")
+
+    workspace_keys = [
+        "psm_horizon", "psm_cycles", "psm_disc_cost", "psm_disc_qaly", "psm_wtp",
+        "psm_tx_os_family", "psm_tx_os_rate", "psm_tx_os_scale", "psm_tx_os_shape", "psm_tx_os_trend", "psm_tx_os_mu", "psm_tx_os_sigma",
+        "psm_tx_pfs_family", "psm_tx_pfs_rate", "psm_tx_pfs_scale", "psm_tx_pfs_shape", "psm_tx_pfs_trend", "psm_tx_pfs_mu", "psm_tx_pfs_sigma",
+        "psm_tx_tot_family", "psm_tx_tot_rate", "psm_tx_tot_scale", "psm_tx_tot_shape", "psm_tx_tot_trend", "psm_tx_tot_mu", "psm_tx_tot_sigma",
+        "psm_tx_drug", "psm_tx_admin", "psm_tx_pfs_cost", "psm_tx_prog_cost", "psm_tx_pfs_utility", "psm_tx_prog_utility",
+        "psm_ctrl_os_family", "psm_ctrl_os_rate", "psm_ctrl_os_scale", "psm_ctrl_os_shape", "psm_ctrl_os_trend", "psm_ctrl_os_mu", "psm_ctrl_os_sigma",
+        "psm_ctrl_pfs_family", "psm_ctrl_pfs_rate", "psm_ctrl_pfs_scale", "psm_ctrl_pfs_shape", "psm_ctrl_pfs_trend", "psm_ctrl_pfs_mu", "psm_ctrl_pfs_sigma",
+        "psm_ctrl_tot_family", "psm_ctrl_tot_rate", "psm_ctrl_tot_scale", "psm_ctrl_tot_shape", "psm_ctrl_tot_trend", "psm_ctrl_tot_mu", "psm_ctrl_tot_sigma",
+        "psm_ctrl_drug", "psm_ctrl_admin", "psm_ctrl_pfs_cost", "psm_ctrl_prog_cost", "psm_ctrl_pfs_utility", "psm_ctrl_prog_utility",
+        "psm_psa_cv", "psm_psa_n", "psm_psa_seed",
+    ]
+    render_workspace_manager(
+        "partitioned_survival", collect_workspace_inputs(workspace_keys), "psm",
+        title="Saved partitioned-survival workspaces",
+    )
+
+    section_title(2, "Probabilistic sensitivity analysis",
+                 "Propagate parametric survival-curve coefficient uncertainty through the economic model.")
+    st.caption(
+        "This PSA varies curve coefficients only. Costs, utilities, curve-family choice and model structure "
+        "remain fixed. The default CV is a teaching assumption, not an evidence-derived standard error or "
+        "joint covariance estimate. Replace it with sourced parameter uncertainty before decision use."
+    )
+    psa_cols = st.columns(3)
+    parameter_cv = psa_cols[0].slider("Curve-parameter CV (%)", 0, 75, 10, 5, key="psm_psa_cv") / 100
+    simulations = psa_cols[1].select_slider("PSA draws", [100, 250, 500, 1000, 2000], value=500, key="psm_psa_n")
+    seed = psa_cols[2].number_input("PSA seed", 0, 4_294_967_295, 2026, step=1, key="psm_psa_seed")
+    if st.button("Run partitioned-survival PSA", key="psm_run_psa"):
+        try:
+            psa = run_partitioned_survival_psa(
+                treatment, comparator, horizon_years=int(horizon), cycles_per_year=int(cycles),
+                discount_cost=disc_cost, discount_qaly=disc_qaly, threshold=threshold,
+                parameter_cv=parameter_cv, simulations=int(simulations), seed=int(seed),
+            )
+            st.session_state["psm_psa_result"] = {
+                "incremental_cost": psa.incremental_cost.tolist(),
+                "incremental_qaly": psa.incremental_qaly.tolist(),
+                "incremental_nmb": psa.incremental_nmb.tolist(),
+                "requested_draws": psa.requested_draws, "rejected_draws": psa.rejected_draws,
+                "seed": psa.seed, "probability": psa.probability_cost_effective(),
+                "summary": psa.summary(),
+            }
+        except ValueError as exc:
+            st.error(f"PSA could not complete: {exc}")
+    saved_psa = st.session_state.get("psm_psa_result")
+    if saved_psa:
+        p = saved_psa["probability"]
+        psa_tiles = st.columns(3)
+        psa_tiles[0].markdown(tile_html("Probability cost-effective", f"{p:.1%}",
+            f"at {threshold:,.0f} per QALY",
+            tone="positive" if p >= 0.7 else ("caution" if p >= 0.4 else "negative")), unsafe_allow_html=True)
+        cost_ci = saved_psa["summary"]["incremental_cost_95"]
+        qaly_ci = saved_psa["summary"]["incremental_qaly_95"]
+        psa_tiles[1].markdown(tile_html("95% interval · incremental cost", f"{cost_ci[0]:,.0f} to {cost_ci[1]:,.0f}"), unsafe_allow_html=True)
+        psa_tiles[2].markdown(tile_html("95% interval · incremental QALYs", f"{qaly_ci[0]:.3f} to {qaly_ci[1]:.3f}"), unsafe_allow_html=True)
+        st.caption(
+            f"{saved_psa['requested_draws']:,} accepted draws · seed {saved_psa['seed']} · "
+            f"{saved_psa['rejected_draws']:,} invalid draws rejected because sampled PFS exceeded OS."
+        )
+        cloud = go.Figure(go.Scatter(x=saved_psa["incremental_qaly"], y=saved_psa["incremental_cost"],
+                                     mode="markers", marker={"size": 5, "opacity": 0.45}, name="PSA draws"))
+        cloud.add_hline(y=0, line_dash="dot")
+        cloud.add_vline(x=0, line_dash="dot")
+        cloud.update_layout(title="Partitioned-survival probabilistic cost-effectiveness plane",
+                            xaxis_title="Incremental QALYs", yaxis_title="Incremental cost", height=420)
+        st.plotly_chart(cloud, use_container_width=True)
+        st.caption(
+            "Intervals describe the simulated parameter distribution under the entered teaching assumptions; "
+            "they are not frequentist confidence intervals. No model-family or structural uncertainty is included."
+        )
+
+    section_title(3, "Base-case results")
     tiles = st.columns(4)
     for col, label, value in [
         (tiles[0], "Incremental cost", f"{result.incremental_cost:,.0f}"),
