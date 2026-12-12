@@ -116,6 +116,55 @@ def render():
         return
 
 
+    section_title(1, "Base-case results")
+
+    tiles = st.columns(4)
+    for col, label, value in [
+        (tiles[0], "Incremental cost", f"{result.incremental_cost:,.0f}"),
+        (tiles[1], "Incremental QALYs", f"{result.incremental_qaly:,.3f}"),
+        (tiles[2], "ICER", "Dominated / no gain" if not np.isfinite(result.icer) else f"{result.icer:,.0f}"),
+        (tiles[3], "Incremental NMB", f"{result.incremental_nmb:,.0f}"),
+    ]:
+        col.markdown(tile_html(label, value, "At entered threshold"), unsafe_allow_html=True)
+
+    st.caption(
+        f"Intervention: {result.treatment.qalys:.3f} QALYs, {result.treatment.life_years:.2f} life-years, "
+        f"{result.treatment.total_cost:,.0f} cost. Comparator: {result.comparator.qalys:.3f} QALYs, "
+        f"{result.comparator.life_years:.2f} life-years, {result.comparator.total_cost:,.0f} cost."
+    )
+    years = np.arange(result.cycles + 1, dtype=float) / cycles
+    fig = go.Figure()
+    for arm, dash in [
+        (result.treatment, "solid"), (result.comparator, "dash")
+    ]:
+        fig.add_trace(go.Scatter(x=years, y=arm.os_curve, mode="lines",
+                                 name=f"{arm.name} OS", line={"dash": dash}))
+        fig.add_trace(go.Scatter(x=years, y=arm.pfs_curve, mode="lines",
+                                 name=f"{arm.name} PFS", line={"dash": dash}))
+    fig.update_layout(
+        title="Extrapolated overall and progression-free survival",
+        xaxis_title="Years from randomisation", yaxis_title="Survival probability",
+        yaxis={"range": [0, 1]}, legend_title="Curve", height=430,
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+    table = pd.DataFrame([
+        {"Outcome": label, "Intervention": getattr(result.treatment, attr),
+         "Comparator": getattr(result.comparator, attr)}
+        for label, attr in [
+            ("Life-years", "life_years"), ("QALYs", "qalys"),
+            ("Progression-free years", "pfs_years"),
+            ("Progressed-disease years", "progressed_years"),
+            ("Time on treatment (years)", "time_on_treatment_years"),
+            ("Total discounted cost", "total_cost"),
+        ]
+    ])
+    st.dataframe(table, hide_index=True, use_container_width=True)
+    st.subheader("Model interpretation and review warnings")
+    for warning in result.warnings:
+        st.warning(warning)
+
+
     workspace_keys = [
         "psm_horizon", "psm_cycles", "psm_disc_cost", "psm_disc_qaly", "psm_wtp",
         "psm_tx_os_family", "psm_tx_os_rate", "psm_tx_os_scale", "psm_tx_os_shape", "psm_tx_os_trend", "psm_tx_os_mu", "psm_tx_os_sigma",
@@ -138,7 +187,7 @@ def render():
     psa_cols = st.columns(3)
     parameter_cv = psa_cols[0].slider("Curve-parameter CV (%)", 0, 75, 10, 5, key="psm_psa_cv") / 100
     simulations = psa_cols[1].select_slider("PSA draws", [100, 250, 500, 1000, 2000], value=500, key="psm_psa_n")
-    seed = psa_cols[2].number_input("PSA seed", 0, 4_294_967_295, 2026, step=1, key="psm_psa_seed")
+    seed = psa_cols[2].number_input("PSA seed", 0, 99_999, 2026, step=1, key="psm_psa_seed")
     render_workspace_manager(
         "partitioned_survival", collect_workspace_inputs(workspace_keys), "psm",
         title="Saved partitioned-survival workspaces",
@@ -187,53 +236,6 @@ def render():
             "Intervals describe the simulated parameter distribution under the entered teaching assumptions; "
             "they are not frequentist confidence intervals. No model-family or structural uncertainty is included."
         )
-
-    section_title(3, "Base-case results")
-    tiles = st.columns(4)
-    for col, label, value in [
-        (tiles[0], "Incremental cost", f"{result.incremental_cost:,.0f}"),
-        (tiles[1], "Incremental QALYs", f"{result.incremental_qaly:,.3f}"),
-        (tiles[2], "ICER", "Dominated / no gain" if not np.isfinite(result.icer) else f"{result.icer:,.0f}"),
-        (tiles[3], "Incremental NMB", f"{result.incremental_nmb:,.0f}"),
-    ]:
-        col.markdown(tile_html(label, value, "At entered threshold"), unsafe_allow_html=True)
-
-    st.caption(
-        f"Intervention: {result.treatment.qalys:.3f} QALYs, {result.treatment.life_years:.2f} life-years, "
-        f"{result.treatment.total_cost:,.0f} cost. Comparator: {result.comparator.qalys:.3f} QALYs, "
-        f"{result.comparator.life_years:.2f} life-years, {result.comparator.total_cost:,.0f} cost."
-    )
-    years = np.arange(result.cycles + 1, dtype=float) / cycles
-    fig = go.Figure()
-    for arm, dash in [
-        (result.treatment, "solid"), (result.comparator, "dash")
-    ]:
-        fig.add_trace(go.Scatter(x=years, y=arm.os_curve, mode="lines",
-                                 name=f"{arm.name} OS", line={"dash": dash}))
-        fig.add_trace(go.Scatter(x=years, y=arm.pfs_curve, mode="lines",
-                                 name=f"{arm.name} PFS", line={"dash": dash}))
-    fig.update_layout(
-        title="Extrapolated overall and progression-free survival",
-        xaxis_title="Years from randomisation", yaxis_title="Survival probability",
-        yaxis={"range": [0, 1]}, legend_title="Curve", height=430,
-    )
-    st.plotly_chart(fig, use_container_width=True)
-
-    table = pd.DataFrame([
-        {"Outcome": label, "Intervention": getattr(result.treatment, attr),
-         "Comparator": getattr(result.comparator, attr)}
-        for label, attr in [
-            ("Life-years", "life_years"), ("QALYs", "qalys"),
-            ("Progression-free years", "pfs_years"),
-            ("Progressed-disease years", "progressed_years"),
-            ("Time on treatment (years)", "time_on_treatment_years"),
-            ("Total discounted cost", "total_cost"),
-        ]
-    ])
-    st.dataframe(table, hide_index=True, use_container_width=True)
-    st.subheader("Model interpretation and review warnings")
-    for warning in result.warnings:
-        st.warning(warning)
 
     st.markdown("---")
     st.subheader("Calibrate a parametric curve to digitised KM coordinates")
