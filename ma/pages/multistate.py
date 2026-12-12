@@ -6,6 +6,7 @@ import streamlit as st
 
 from ma.multistate import run_multistate_model, run_multistate_psa
 from ma.multistate_estimation import estimate_transition_intensities
+from ma.multistate_bootstrap import bootstrap_transition_intensities
 from ma.ui import page_header, section_title
 
 
@@ -65,6 +66,46 @@ def render():
                 )
                 for warning in fit.warnings:
                     st.warning(warning)
+                if st.checkbox("Quantify uncertainty with patient-level cluster bootstrap",
+                               key="multistate_patient_bootstrap_enabled"):
+                    boot_draws = st.number_input("Patient-bootstrap draws", min_value=100,
+                                                  max_value=5000, value=1000, step=100,
+                                                  key="multistate_patient_bootstrap_draws")
+                    boot_seed = st.number_input("Bootstrap seed", min_value=0,
+                                                max_value=2147483647, value=2026, step=1,
+                                                key="multistate_patient_bootstrap_seed")
+                    if st.button("Run patient-level transition bootstrap",
+                                 key="run_multistate_patient_bootstrap"):
+                        bootstrap = bootstrap_transition_intensities(
+                            ipd, states=state_names, simulations=int(boot_draws),
+                            seed=int(boot_seed), confidence_level=float(confidence),
+                        )
+                        st.success(
+                            f"Accepted {bootstrap.accepted_draws:,} bootstrap draws "
+                            f"from {bootstrap.unique_patients:,} unique patients."
+                        )
+                        st.dataframe(bootstrap.interval_table, hide_index=True,
+                                     use_container_width=True)
+                        st.download_button(
+                            "Download bootstrap generator draws and covariance",
+                            data=json.dumps({
+                                "states": list(bootstrap.states),
+                                "point_generator": bootstrap.point_generator.tolist(),
+                                "generator_draws": bootstrap.generator_draws.tolist(),
+                                "covariance_off_diagonal": bootstrap.covariance_off_diagonal.tolist(),
+                                "off_diagonal_order": [
+                                    [bootstrap.states[i], bootstrap.states[j]]
+                                    for i in range(len(bootstrap.states))
+                                    for j in range(len(bootstrap.states)) if i != j
+                                ],
+                                "seed": bootstrap.seed,
+                                "accepted_draws": bootstrap.accepted_draws,
+                            }, indent=2),
+                            file_name="patient_bootstrap_transition_generators.json",
+                            mime="application/json",
+                        )
+                        for warning in bootstrap.warnings:
+                            st.warning(warning)
             except (ValueError, TypeError, pd.errors.ParserError) as exc:
                 st.error(f"Transition estimation could not run: {exc}")
 
