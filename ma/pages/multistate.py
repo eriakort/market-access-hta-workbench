@@ -7,6 +7,7 @@ import streamlit as st
 from ma.multistate import run_multistate_model, run_multistate_psa, run_multistate_empirical_psa
 from ma.multistate_estimation import estimate_transition_intensities
 from ma.multistate_bootstrap import bootstrap_transition_intensities
+from ma.multistate_regression import fit_transition_intensity_regression
 from ma.ui import page_header, section_title
 
 
@@ -106,6 +107,52 @@ def render():
                         )
                         for warning in bootstrap.warnings:
                             st.warning(warning)
+                st.markdown("**Covariate-adjusted transition regression**")
+                st.caption(
+                    "Fit transition-specific exponential proportional-intensity models with numeric covariates. "
+                    "Categorical variables must be encoded as indicator columns before upload."
+                )
+                covariate_raw = st.text_input(
+                    "Numeric covariate columns (comma-separated)",
+                    "", key="multistate_regression_covariates"
+                )
+                if st.button("Fit covariate-adjusted transition models",
+                             key="run_multistate_covariate_regression"):
+                    try:
+                        covariates = [x.strip() for x in covariate_raw.split(",") if x.strip()]
+                        regression = fit_transition_intensity_regression(
+                            ipd, covariates, states=state_names
+                        )
+                        st.success(
+                            f"Fitted transition-specific models across {regression.n_spells:,} spells "
+                            f"from {regression.n_patients:,} patients."
+                        )
+                        st.dataframe(regression.coefficients, hide_index=True,
+                                     use_container_width=True)
+                        st.code(json.dumps({
+                            "states": list(regression.states),
+                            "generator_at_mean_covariates": regression.generator_at_reference.tolist(),
+                            "covariate_reference_values": regression.reference_values,
+                            "log_likelihood": regression.log_likelihood,
+                        }, indent=2), language="json")
+                        st.download_button(
+                            "Download covariate-adjusted generator",
+                            data=json.dumps({
+                                "states": list(regression.states),
+                                "generator": regression.generator_at_reference.tolist(),
+                                "reference_values": regression.reference_values,
+                                "coefficients": regression.coefficients.replace(
+                                    {np.nan: None}
+                                ).to_dict(orient="records"),
+                                "log_likelihood": regression.log_likelihood,
+                            }, indent=2),
+                            file_name="covariate_adjusted_transition_model.json",
+                            mime="application/json",
+                        )
+                        for warning in regression.warnings:
+                            st.warning(warning)
+                    except (ValueError, TypeError, np.linalg.LinAlgError) as exc:
+                        st.error(f"Covariate-adjusted regression could not run: {exc}")
             except (ValueError, TypeError, pd.errors.ParserError) as exc:
                 st.error(f"Transition estimation could not run: {exc}")
 
