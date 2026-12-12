@@ -4,6 +4,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ma import model
+from ma.pages.model_workspace_ui import (
+    apply_pending_workspace, collect_workspace_inputs, render_workspace_manager,
+)
 from ma.ui import BORDER, INK, MUTED, TEAL, page_header, pill_html, section_title, tile_html
 
 REFERENCE = "Standard care"
@@ -91,6 +94,7 @@ def _ceac(result, top):
 
 
 def render():
+    apply_pending_workspace("psa")
     page_header(
         "Analyse · Uncertainty", "Quantify how wrong your ICER might be",
         "One ICER is a point estimate. A payer asks how confident you are in it, which input drives the "
@@ -137,6 +141,14 @@ def render():
     c1, c2 = st.columns([2, 1])
     n = c1.select_slider("Simulations", [500, 1_000, 2_000, 5_000], value=2_000, key="psa_n")
     seed = c2.number_input("Seed (for a reproducible run)", 0, 99_999, 2026, step=1, key="psa_seed")
+    workspace_keys = [
+        "psa_price", "psa_persist", "psa_util", "psa_events", "psa_event_cost",
+        "psa_std_cost", "psa_wtp", "psa_n", "psa_seed",
+    ]
+    render_workspace_manager(
+        "psa", collect_workspace_inputs(workspace_keys), "psa",
+        title="Saved PSA workspaces",
+    )
     result = _run(price, persistence, utility, events, event_cost, std_cost, n, seed)
 
     ce_prob = result.ce_probability(wtp)[FOCUS]

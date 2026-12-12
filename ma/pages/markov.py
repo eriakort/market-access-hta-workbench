@@ -10,13 +10,16 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ma import markov
+from ma.pages.model_workspace_ui import (
+    collect_workspace_inputs, render_workspace_manager,
+)
 from ma.ui import BORDER, INK, MUTED, TEAL, page_header, pill_html, section_title, tile_html
 
 TONES = {"Dominant": "positive", "Cost-effective": "positive", "Above threshold": "caution",
          "Dominated": "negative", "No health gain": "negative"}
 
 
-def _matrix_editor(model: markov.MarkovModel, key: str) -> tuple[np.ndarray, list[str]]:
+def _matrix_editor(model: markov.MarkovModel, key: str, initial_matrix=None) -> tuple[np.ndarray, list[str]]:
     """Editable transition grid; returns a valid matrix plus any warnings.
 
     A row that does not sum to 1 is renormalised so the page stays usable, but
@@ -24,7 +27,8 @@ def _matrix_editor(model: markov.MarkovModel, key: str) -> tuple[np.ndarray, lis
     not a rounding detail.
     """
     names = list(model.state_names)
-    frame = pd.DataFrame(model.transition, index=names, columns=names)
+    matrix = np.asarray(initial_matrix, dtype=float) if initial_matrix is not None else model.transition
+    frame = pd.DataFrame(matrix, index=names, columns=names)
     edited = st.data_editor(
         frame, key=key, use_container_width=True,
         column_config={c: st.column_config.NumberColumn(c, min_value=0.0, max_value=1.0,
@@ -100,6 +104,16 @@ def _sensitivity_chart(base: float, bars: list[markov.SensitivityBar]) -> tuple[
 
 
 def render() -> None:
+    pending = st.session_state.pop("markov_pending_workspace", None)
+    if pending:
+        for key, value in pending.get("inputs", {}).items():
+            if key not in {"mk_states", "mk_matrix_drug", "mk_matrix_std"}:
+                st.session_state[key] = value
+        st.session_state["mk_saved_states"] = pending.get("inputs", {}).get("mk_states")
+        st.session_state["mk_saved_matrix_drug"] = pending.get("inputs", {}).get("mk_matrix_drug")
+        st.session_state["mk_saved_matrix_std"] = pending.get("inputs", {}).get("mk_matrix_std")
+        for editor_key in ("mk_states", "mk_matrix_drug", "mk_matrix_std"):
+            st.session_state.pop(editor_key, None)
     page_header(
         "Analyse · Markov cohort model", "Build the structure, then watch the ICER move",
         "A cost-effectiveness model is a set of states, the probabilities of moving between them, and the "
@@ -120,10 +134,11 @@ def render() -> None:
         with st.container(border=True):
             st.markdown("**States**")
             seed_states = markov.example_models()[0].states
-            states_seed = pd.DataFrame([
+            default_states = [
                 {"State": s.name, "Cost per cycle": s.cost, "Utility per year": s.utility, "What it means": s.note}
                 for s in seed_states
-            ])
+            ]
+            states_seed = pd.DataFrame(st.session_state.pop("mk_saved_states", None) or default_states)
             edited_states = st.data_editor(
                 states_seed, hide_index=True, use_container_width=True, key="mk_states",
                 disabled=["State", "What it means"],
@@ -163,13 +178,17 @@ def render() -> None:
         with tab_drug:
             start_drug = st.selectbox("Where does the cohort start?", list(treated_seed.state_names),
                                       index=0, key="mk_start_drug")
-            matrix_drug, warn_drug = _matrix_editor(treated_seed, "mk_matrix_drug")
+            matrix_drug, warn_drug = _matrix_editor(
+                treated_seed, "mk_matrix_drug", st.session_state.pop("mk_saved_matrix_drug", None)
+            )
             for w in warn_drug:
                 st.warning(w)
         with tab_std:
             start_std = st.selectbox("Where does the cohort start?", list(control_seed.state_names),
                                      index=1, key="mk_start_std")
-            matrix_std, warn_std = _matrix_editor(control_seed, "mk_matrix_std")
+            matrix_std, warn_std = _matrix_editor(
+                control_seed, "mk_matrix_std", st.session_state.pop("mk_saved_matrix_std", None)
+            )
             for w in warn_std:
                 st.warning(w)
         st.caption("Both arms share the state costs and utilities above: 'Off treatment' is standard care, so a "
@@ -188,6 +207,21 @@ def render() -> None:
     threshold = st.slider("Willingness-to-pay threshold (cost per QALY)", 10_000, 150_000, 30_000,
                           step=1_000, key="mk_wtp")
     comparison = markov.compare(treated, control, threshold)
+    workspace_keys = [
+        "mk_cycles", "mk_cycle_len", "mk_disc", "mk_half",
+        "mk_start_drug", "mk_start_std", "mk_wtp",
+    ]
+    workspace_inputs = collect_workspace_inputs(workspace_keys)
+    workspace_inputs.update({
+        "mk_states": edited_states.to_dict(orient="records"),
+        "mk_matrix_drug": matrix_drug.tolist(),
+        "mk_matrix_std": matrix_std.tolist(),
+    })
+    render_workspace_manager(
+        "markov", workspace_inputs, "markov",
+        title="Saved Markov model workspaces",
+    )
+
 
     section_title(3, "Results", "Discounted, per patient, over the whole horizon.")
     tiles = st.columns(4)
