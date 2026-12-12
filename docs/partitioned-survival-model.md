@@ -110,3 +110,25 @@ effects, competing risks, or alternative state structures). It also does not
 combine parameter-level PSA draws with model-family uncertainty in a nested
 simulation. Candidate curves must be clinically plausible, supported by observed
 data and checked against external evidence and expert judgement.
+
+
+## Mixture-cure survival model
+
+The PSM and survival-estimands pages also support a **mixture-cure Weibull**
+curve. Its survival function is
+
+`S(t) = c + (1 - c) \u00d7 exp(-(t / scale)^shape)`
+
+where `c` is the long-term event-free mixture fraction and the Weibull term
+describes time to event among the susceptible fraction. The curve approaches
+`c` rather than zero. This can represent a scenario with a long-term survivor
+fraction; it does not establish that patients are clinically cured.
+
+The cure fraction is an explicit user assumption, not automatically estimated
+from digitised Kaplan–Meier coordinates. Parameter-only PSM PSA samples the
+fraction from a moment-matched beta distribution and samples the positive
+Weibull parameters using the existing lognormal approach. The model still
+assumes a homogeneous mixture and does not model cure-fraction covariates,
+competing risks, or uncertainty about the existence of a cured subgroup.
+Do not interpret the mixture fraction as a biological cure rate without
+supporting evidence.

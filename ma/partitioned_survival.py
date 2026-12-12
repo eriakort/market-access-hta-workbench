@@ -56,6 +56,13 @@ class SurvivalCurve:
             result[positive] = np.fromiter(
                 (0.5 * (1.0 - erf(float(v))) for v in z), dtype=float, count=len(z)
             )
+        elif self.family == "mixture_cure_weibull":
+            scale, shape = p.get("scale", 0.0), p.get("shape", 0.0)
+            cure = p.get("cure_fraction", -1.0)
+            if scale <= 0 or shape <= 0 or not 0 <= cure < 1:
+                raise ValueError("mixture-cure Weibull requires positive scale/shape and cure fraction in [0, 1)")
+            susceptible = np.exp(-np.power(t / scale, shape))
+            result = cure + (1.0 - cure) * susceptible
         else:
             raise ValueError(f"unsupported curve family: {self.family}")
         return np.clip(result, 0.0, 1.0)
@@ -358,7 +365,18 @@ def _sample_curve(curve: SurvivalCurve, cv: float, rng: np.random.Generator) -> 
     sampled: dict[str, float] = {}
     for key, raw in curve.parameters.items():
         value = float(raw)
-        if key in {"trend", "mu"}:
+        if key == "cure_fraction":
+            if not 0 <= value < 1:
+                raise ValueError("mixture-cure fraction must be in [0, 1) for PSA")
+            if cv == 0 or value == 0:
+                sampled[key] = value
+            else:
+                variance = (value * cv) ** 2
+                concentration = value * (1.0 - value) / max(variance, 1e-12) - 1.0
+                if concentration <= 0:
+                    raise ValueError("cure-fraction CV is too large for a valid beta distribution")
+                sampled[key] = float(rng.beta(value * concentration, (1.0 - value) * concentration))
+        elif key in {"trend", "mu"}:
             sd = max(abs(value), 0.05) * cv
             sampled[key] = float(rng.normal(value, sd))
         else:

@@ -9,7 +9,14 @@ from ma.ui import page_header, section_title
 
 def _curve_inputs(label: str, key: str):
     st.markdown(f"**{label}**")
-    family = st.selectbox("Curve family", ["weibull", "exponential", "gompertz", "lognormal"], key=f"{key}_family")
+    family = st.selectbox("Curve family", ["weibull", "exponential", "gompertz", "lognormal", "mixture_cure_weibull"], key=f"{key}_family")
+    if family == "mixture_cure_weibull":
+        a, b, c = st.columns(3)
+        return family, {
+            "scale": a.number_input("Susceptible Weibull scale (years)", min_value=0.01, value=5.0, key=f"{key}_scale"),
+            "shape": b.number_input("Susceptible Weibull shape", min_value=0.01, value=1.2, key=f"{key}_shape"),
+            "cure_fraction": c.number_input("Long-term event-free fraction", min_value=0.0, max_value=0.95, value=0.20, key=f"{key}_cure"),
+        }
     if family == "weibull":
         a, b = st.columns(2)
         return family, {"scale": a.number_input("Scale (years)", min_value=0.01, value=5.0, key=f"{key}_scale"),
