@@ -673,10 +673,11 @@ from ma.pages import objection_tracker as objection_tracker_page
 from ma.pages import academy as academy_page
 from ma.pages import projects as projects_page
 from ma.pages import partitioned_survival as partitioned_survival_page
+from ma.pages import external_survival_validation as external_survival_validation_page
 
 MODULE_GROUPS = [
     ("Learn", ["home", "academy", "training", "entrylevel", "bigprojects", "progress", "missions", "interview", "radar"]),
-    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "partitioned_survival", "audit", "evidence", "rwe", "submission", "country_access", "bim",
+    ("Analyse", ["hta", "icer", "cem", "psa", "markov", "partitioned_survival", "external_survival_validation", "audit", "evidence", "rwe", "submission", "country_access", "bim",
                  "forecast", "erp", "launch", "portfolio_scenario"]),
     ("Access & pricing", ["coverage", "gtn", "usgtn", "pricing", "mea", "negotiation"]),
     ("Europe", ["jca", "jca_planner", "itc", "synthesis"]),
@@ -698,6 +699,7 @@ MODULE_LABELS = {
     "psa": "Uncertainty (PSA)",
     "markov": "Markov cohort model",
     "partitioned_survival": "Oncology partitioned survival",
+    "external_survival_validation": "External survival validation",
     "audit": "Model audit",
     "evidence": "Evidence synthesis",
     "rwe": "Real-world evidence",
@@ -2126,6 +2128,9 @@ elif module == "markov":
 
 elif module == "partitioned_survival":
     partitioned_survival_page.render()
+
+elif module == "external_survival_validation":
+    external_survival_validation_page.render()
 
 elif module == "audit":
     audit_page.render()
