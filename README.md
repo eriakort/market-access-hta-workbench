@@ -144,3 +144,6 @@ observed information is estimable. A CSV upload interface exposes this workflow.
 These are conditional model diagnostics—not proof of extrapolation validity or
 a substitute for external validation. See
 [advanced survival validation](docs/advanced-survival-validation.md).
+
+
+The partitioned-survival model also includes expected post-progression subsequent-therapy exposure/costs and treatment-related adverse-event costs/QALY losses. These are transparent simplified expected-value inputs; they do not adjust survival for treatment switching or model event-level severity and timing. See [partitioned-survival model documentation](docs/partitioned-survival-model.md).

@@ -57,3 +57,33 @@ workspace service as CEA, Markov, PSA and BIM. Workspaces preserve the entered
 curve families and coefficients, costs, utilities, horizon, discounting and PSA
 settings. Opening a workspace restores inputs and recalculates the model. Guest
 workspaces remain session-only and can be exported as JSON.
+
+
+## Post-progression treatment and adverse events
+
+Each model arm can now specify:
+- The proportion of progressed-disease occupancy receiving subsequent therapy.
+- Monthly cost while receiving that subsequent therapy.
+- Expected adverse-event rate per treatment-year.
+- Cost per adverse event.
+- QALY loss per adverse event.
+
+Subsequent-therapy exposure is calculated as the entered switching proportion
+multiplied by progressed-disease occupancy over time. This is an expected
+resource-use approximation; it does not change OS/PFS, apply a treatment
+effect after switching, or estimate causal adjustment for treatment crossover.
+Use an explicit treatment-sequence or switching-adjusted survival model when
+the clinical question requires those effects.
+
+Adverse-event burden is calculated as treatment exposure multiplied by the
+entered event rate. Costs and QALY loss are applied per expected event and
+discounted over time. This simplified implementation assumes a constant rate
+while on treatment and does not distinguish event grades, recurrent-event
+dependence, timing within cycle, or competing risks. Use event-specific
+incidence, duration, severity, management costs and disutilities for a
+decision-grade model.
+
+The current survival PSA continues to vary survival-curve coefficients only;
+these additional pathway and adverse-event inputs remain fixed. Do not treat
+these simplified expected-value inputs as evidence-derived unless supported
+by cited clinical and economic sources.
