@@ -138,7 +138,7 @@ def validate_external_survival(
             ])
             score_sum += float(np.sum(weights * (predicted ** 2)))
         if np.any(control):
-            score_sum += float(np.sum((1.0 / g_horizon) * ((1.0 - predicted) ** 2) * control.sum() / control.sum()))
+            score_sum += float(control.sum() * (1.0 / g_horizon) * ((1.0 - predicted) ** 2))
         score = score_sum / len(t)
         brier.append({"time": float(horizon), "ipcw_brier_score": score,
                       "censoring_survival": g_horizon, "n_cases": int(case.sum()),
